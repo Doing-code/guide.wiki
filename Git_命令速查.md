@@ -1,5 +1,26 @@
 # Git
 
+```text
+# 一般来说，用这几个命令即可
+
+git status
+
+git stash
+
+git pull --rebase
+
+git stash pop
+
+git add .
+
+git commit -m "写注释"
+
+git push origin master
+
+git reset HEAD xxx  撤销某个 add 文件
+```
+
+
 ## Git工作流程图
 
 ![](../image/git_Git工作流程图.png)
