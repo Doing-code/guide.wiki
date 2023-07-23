@@ -23,7 +23,7 @@ git reset HEAD xxx  撤销某个 add 文件
 
 ## Git工作流程图
 
-![](../image/git_Git工作流程图.png)
+![](https://github.com/Doing-code/guide/blob/main/image/git_Git工作流程图.png)
 
 1. clone：克隆。从远程仓库中克隆代码到本地仓库。
 
@@ -43,7 +43,7 @@ git reset HEAD xxx  撤销某个 add 文件
 
 ### 基础操作指令
 
-![](../image/git_基础操作指令.png)
+![](https://github.com/Doing-code/guide/blob/main/image/image/git_基础操作指令.png)
 
 #### 查看修改状态
 
