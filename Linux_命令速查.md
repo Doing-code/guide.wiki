@@ -761,7 +761,664 @@ rwx表示什么意思呢？
 
 - 作用：修改文件、文件夹的权限信息。
 
-- 命令：`chmod [option] 权限 file`。
+- 命令：`chmod [option] 权限 file`。 
+  
+  - option：
+    
+    - `-R`：递归地更改文件和目录。
+
+- 实例：
+  
+  - `chmod u=rwx,g=rx,o=x hello.txt`：将文件权限修改为`rwxr-x--x`。
+    
+    - u表示user所属用户权限，g表示group组权限，o表示other其它用户权限。
+  
+  - `chmod -R u=rwx,g=rx,o=x hello`：递归地更改hello文件夹下的文件和目录权限设置为`rwxr-x--x`。
+
+权限也可以用一个3位数字来表示，从左向右第一位数字表示用户权限，第二位表示用户组权限 ，第三位表示其它用户权限。
+
+数字表示的含义：r记为4，w记为2，x记为1，则可以有：
+
+| 权限数字 | 二进制 | 描述     | 字母描述 |
+|:----:|:---:|:------:|:----:|
+| 0    | 000 | 无任何权限  | ---  |
+| 1    | 001 | 仅有x权限  | --x  |
+| 2    | 010 | 仅有w权限  | -w-  |
+| 3    | 011 | 有w和x权限 | -wx  |
+| 4    | 100 | 仅有r权限  | r--  |
+| 5    | 101 | 有r和x权限 | r-x  |
+| 6    | 110 | 有r和w权限 | rw-  |
+| 7    | 111 | 有全部权限  | rwx  |
+
+> chmod -R 777 file
+> 
+> chmod -R 751 file：user=7，group=5，other=1
+
+#### chown
+
+普通用户无法修改。只适用于root用户执行。
+
+- 作用：修改文件、文件夹的所属用户和用户组。
+
+- 命令：`chown [option] [用户][:][用户组] file`。
+  
+  - option：
+    
+    - `-R`：递归地更改文件和目录。
+  
+  - 用户：修改后的所属用户。
+  
+  - `:`：用于分隔用户和用户组。
+  
+  - 用户组：修改后的所属用户组。
+
+- 示例：
+  
+  1. `chown root hello.txt`：将hello.txt的所属用户修改为root用户。
+  
+  2. `chown :root hello.txt`：将hello.txt的所属用户组修改为root组。
+  
+  3. `chown root:dev hello.txt`：将hello.txt的所属用户修改为root用户，用户组修改为dev组。
+  
+  4. `chown -R root hello`：递归将hello文件夹及子目录的所属用户修改为root。
+
+## Linux使用操作
+
+### 快捷键
+
+| 快捷命令        | 描述                                |
+| ----------- | --------------------------------- |
+| ctrl + c    | 强制停止                              |
+| ctrl + d    | 退出、登出或退出特定程序的命令行（如redis），但不能用于vim |
+| history     | 查看历史输入过的命令，可配合管道符使用               |
+| !命令前缀       | 按照命令前缀自动匹配上一个命令                   |
+| ctrl + r    | 搜索历史命令                            |
+| ctrl + a    | 跳到命令开头                            |
+| ctrl + e    | 跳到命令结尾                            |
+| ctrl + 键盘左键 | 向左跳一个单词                           |
+| ctrl + 键盘右键 | 向右跳一个单词                           |
+| ctrl + l    | 终端清屏（也可以通过命令clear得到相同效果）          |
+
+### 软件安装
+
+#### yum
+
+yum：RPM包软件软件器，用于自动化安装配置Linux软件，并可以自动决绝依赖问题。
+
+yum命令需要root权限。且需要联网。
+
+- 命令：`yum [option] [install|remove|search] 软件名称`。
+  
+  - option：
+    
+    - `-y`：回答全部问题为是。
+  
+  - install：安装。
+  
+  - remove：卸载。
+  
+  - search：搜索。
+
+```shell
+[root@server7 ~]# yum search redis
+已加载插件：fastestmirror
+Repodata is over 2 weeks old. Install yum-cron? Or run: yum makecache fast
+Determining fastest mirrors
+ * base: mirrors.ustc.edu.cn
+ * extras: mirrors.bfsu.edu.cn
+ * updates: mirrors.ustc.edu.cn
+====================================================== N/S matched: redis ======================================================
+pcp-pmda-redis.x86_64 : Performance Co-Pilot (PCP) metrics for Redis
+
+  名称和简介匹配 only，使用“search all”试试。
+
+[root@server7 ~]# yum install redis
+```
+
+#### apt
+
+centos使用yum管理器，Ubuntu使用apt管理器。
+
+- 命令：`apt [-y] [install|remove|search] 软件名称`。
+
+用法与yum一致。
+
+### systemctl
+
+- 作用：控制软件（服务）的启动、停机以及开机自启等。
+
+- 命令：`systemctl start|stop|status|enable|disable 服务名`。
+
+> start|stop|status|enable|disable
+> 
+> 启动|关闭|状态|开机自启|关闭开机自启
+
+- Linux系统内置有较多的服务，如：
+  
+  - firewalld：防火墙服务。
+  
+  - NetworkManager：主网络服务。
+  
+  - network：副网络服务。
+
+```shell
+[root@server7 ~]# systemctl status firewalld
+● firewalld.service - firewalld - dynamic firewall daemon
+   Loaded: loaded (/usr/lib/systemd/system/firewalld.service; disabled; vendor preset: enabled)
+   Active: inactive (dead)
+     Docs: man:firewalld(1)
+
+[root@server7 ~]# systemctl start firewalld
+
+[root@server7 ~]# systemctl status firewalld
+● firewalld.service - firewalld - dynamic firewall daemon
+   Loaded: loaded (/usr/lib/systemd/system/firewalld.service; disabled; vendor preset: enabled)
+   Active: active (running) since 一 2022-07-24 23:21:57 CST; 1s ago
+     Docs: man:firewalld(1)
+ Main PID: 21929 (firewalld)
+    Tasks: 1
+   Memory: 24.5M
+   CGroup: /system.slice/firewalld.service
+           ├─21929 /usr/bin/python2 -Es /usr/sbin/firewalld --nofork --nopid
+           └─21995 /usr/bin/python2 -Es /usr/sbin/firewalld --nofork --nopid
+
+7月 24 23:21:56 server7 systemd[1]: Starting firewalld - dynamic firewall daemon...
+7月 24 23:21:57 server7 systemd[1]: Started firewalld - dynamic firewall daemon.
+7月 24 23:21:57 server7 firewalld[21929]: WARNING: AllowZoneDrifting is enabled. This is considered an insecure config...t now.
+Hint: Some lines were ellipsized, use -l to show in full.
+
+[root@server7 ~]# systemctl stop firewalld
+```
+
+#### 注册服务
+
+如果是第三方软件，有些软件需要手动注册为服务。
+
+### 软链接
+
+可以理解为Windows系统中的快捷方式。通过软连接能够操作实际文件或文件夹。
+
+- 作用：可以将文件、文件夹链接到其它位置。
+
+- 命令 ：`ln [option] 参数1 参数2`
+  
+  - option：
+    
+    - `-s`：创建软链接。
+  
+  - 参数1：被链接的文件或文件夹。
+  
+  - 参数2：目标文件或文件夹。
+
+示例：
+
+```shell
+[root@server7 test]# ln -s Hello.java link.java 
+
+[root@server7 test]# ll
+-rw-r--r--. 1 root root   0 7月  24 16:08 Hello.java
+lrwxrwxrwx. 1 root root  10 7月  25 07:06 link.java -> Hello.java
+
+[root@server7 test]# cat Hello.java 
+
+[root@server7 test]# vim link.java 
+
+[root@server7 test]# cat Hello.java 
+test
+```
+
+### 日期&时区
+
+#### 日期
+
+- 作用：查看系统时间。
+
+- 命令：`date [option] [+格式化字符串]`。
+  
+  - option：
+    
+    - -d：按照给定的字符串显示日期，可用于日期计算。`-d`支持的时间标记有：year、month、day、hour、minute、second。
+  
+  - 格式化字符串：通过特定的字符串标记，来控制输出的日期格式。
+  
+  ```text
+    %%    一个文字的 %
+    %a    当前locale 的星期名缩写(例如： 日，代表星期日)
+    %A    当前locale 的星期名全称 (如：星期日)
+    %b    当前locale 的月名缩写 (如：一，代表一月)
+    %B    当前locale 的月名全称 (如：一月)
+    %c    当前locale 的日期和时间 (如：2005年3月3日 星期四 23:05:25)
+    %C    世纪；比如 %Y，通常为省略当前年份的后两位数字(例如：20)
+    %d    按月计的日期(例如：01)
+    %D    按月计的日期；等于%m/%d/%y
+    %e    按月计的日期，添加空格，等于%_d
+    %F    完整日期格式，等价于 %Y-%m-%d
+    %g    ISO-8601 格式年份的最后两位 (参见%G)
+    %G    ISO-8601 格式年份 (参见%V)，一般只和 %V 结合使用
+    %h    等于%b
+    %H    小时(00-23)
+    %I    小时(00-12)
+    %j    按年计的日期(001-366)
+    %k   hour, space padded ( 0..23); same as %_H
+    %l   hour, space padded ( 1..12); same as %_I
+    %m   month (01..12)
+    %M   minute (00..59)
+    %n    换行
+    %N    纳秒(000000000-999999999)
+    %p    当前locale 下的"上午"或者"下午"，未知时输出为空
+    %P    与%p 类似，但是输出小写字母
+    %r    当前locale 下的 12 小时时钟时间 (如：11:11:04 下午)
+    %R    24 小时时间的时和分，等价于 %H:%M
+    %s    自UTC 时间 1970-01-01 00:00:00 以来所经过的秒数
+    %S    秒(00-60)
+    %t    输出制表符 Tab
+    %T    时间，等于%H:%M:%S
+    %u    星期，1 代表星期一
+    %U    一年中的第几周，以周日为每星期第一天(00-53)
+    %V    ISO-8601 格式规范下的一年中第几周，以周一为每星期第一天(01-53)
+    %w    一星期中的第几日(0-6)，0 代表周一
+    %W    一年中的第几周，以周一为每星期第一天(00-53)
+    %x    当前locale 下的日期描述 (如：12/31/99)
+    %X    当前locale 下的时间描述 (如：23:13:48)
+    %y    年份最后两位数位 (00-99)
+    %Y    年份
+    %z +hhmm        数字时区(例如，-0400)
+    %:z +hh:mm        数字时区(例如，-04:00)
+    %::z +hh:mm:ss    数字时区(例如，-04:00:00)
+    %:::z            数字时区带有必要的精度 (例如，-04，+05:30)
+    %Z            按字母表排序的时区缩写 (例如，EDT)
+  ```
+
+示例：
+
+```shell
+[root@server7 test]# date +%Y-%m-%d %H:%M:%S
+date: 额外的操作数 "%H:%M:%S"
+Try 'date --help' for more information.
+
+[root@server7 test]# date "+%Y-%m-%d %H:%M:%S"
+2022-07-25 07:17:26
+
+[root@server7 test]# date +%Y-%m-%d
+2022-07-25
+
+[root@server7 test]# date -d "2022-05-25" +%Y-%m-%d
+2022-05-25
+
+[root@server7 test]# date -d "+1 day" +%Y-%m-%d
+[root@server7 test]# date -d "-1 day" +%Y-%m-%d
+[root@server7 test]# date -d "-1 month" +%Y-%m-%d
+[root@server7 test]# date -d "+1 month" +%Y-%m-%d
+```
+
+如果日期格式中间带有空格时，需要使用双引号包围格式化字符串。
+
+#### 修改时区
+
+```shell
+# 删除默认时区
+[root@server7 test]# rm -f /etc/localtime
+
+# 修改时区为东八区，软链接方式
+[root@server7 test]# ln -s /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
+```
+
+#### ntp时间校准
+
+安装`yum -y install ntp`。
+
+开机自启：
+
+```shell
+systemctl start ntpd
+
+systemctl enable ntpd
+```
+
+默认自动联网校准系统时间。
+
+也可以手动校准，但需要root权限。
+
+```shell
+ntpdate -u ntp.aliyun.com
+```
+
+### ip地址&主机名
+
+#### ip地址
+
+可通过命令`ifconfig`查看本机ip地址，若无法使用`ifconfig`命令，则需要安装：`yum -y install net-tools`。
+
+- 127.0.0.1：表示回环地址，这个ip地址用于指代本机。
+
+- 0.0.0.0：特殊ip地址。
+  
+  - 可用于指代本机。
+  
+  - 可在端口绑定中用来确定绑定关系。
+  
+  - 在一些ip地址限制中，表示所有ip，如放行规则设置为0.0.0.0，则表示允许任意ip访问。
+
+#### 主机名
+
+可以理解为设备名称。
+
+```shell
+[root@server7 test]# hostname
+server7
+```
+
+修改主机名，需root权限：
+
+```shell
+[root@server7 test]# hostnamectl set-hostname 主机名
+```
+
+#### 域名解析
+
+![](https://github.com/Doing-code/guide/blob/main/image/linux_域名解析流程.png)
+
+#### 虚拟机配置固定IP
+
+网卡配置文件：`/etc/sysconfig/network-scripts/ifcfg-ens33`。
+
+修改完配置后执行：`systemctl restart network`重启网卡。
+
+### 网络传输
+
+#### 下载和网络请求
+
+- wget：可以在命令行内下载网络文件。
+
+- 命令：`wget [-b] url`。
+  
+  - `-b`：后台下载，会将紫日子写入当前工作目录的wget-log文件。
+  
+  - url：下载链接。
+
+- curl：可发送http请求，可用于下载文件、获取信息等。
+
+- 命令：`curl [-O] url`。
+  
+  - `-O`：用于下载文件，若url是下载链接时，可以保存文件。
+  
+  - url：要发起的网络地址。
+
+#### 端口
+
+- 使用nmap命令可以查看ip地址端口的占用情况。
+
+安装nmap：`yum -y install nmap`。
+
+```shell
+nmap 127.0.0.1
+```
+
+- 使用netstat命令，查看指定端口的占用情况。
+
+安装netstat：`yum -y install net-tools`。
+
+```shell
+netstat -anp | grep 6379
+```
+
+### 进程管理
+
+- 作用：查看Linux系统中的进程信息。
+
+- 命令：`ps [-e -f]`。
+  
+  - -e：显示全部进程。
+  
+  - -f：显示全部信息。
+
+```shell
+[root@server7 test]# ps -ef
+UID         PID   PPID  C STIME TTY          TIME CMD
+
+# 从左到右依次是：
+#   UID：进程所属的用户ID
+#   PID：进程id
+#   PPID：进程的父id（启动此进程的其它进程）
+#   C：此进程的cpu占用率（百分比）
+#   STIME：此进程的启动时间
+#   TTY：启动此进程的终端序号。如显示?，则表示非终端启动
+#   TIME：进程占用cpu的时间
+#   CMD：进程对应的名称或启动路径或启动命令
+```
+
+#### 关闭进程
+
+```shell
+kill -9 进程id
+```
+
+`-9`表示强制关闭进程。
+
+### 主机状态
+
+#### 系统资源占用
+
+- 作用：查看cpu、内存使用情况。类似Windows的任务管理器。
+
+- 命令：`top`，默认5秒刷新一次。
+
+```shell
+[root@server7 test]# top
+
+top - 08:31:02 up  9:02,  3 users,  load average: 0.00, 0.01, 0.05
+Tasks: 142 total,   1 running, 141 sleeping,   0 stopped,   0 zombie
+%Cpu(s):  0.0 us,  0.0 sy,  0.0 ni,100.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st
+KiB Mem :  8154720 total,  6628496 free,   827456 used,   698768 buff/cache
+KiB Swap:  2097148 total,  2097148 free,        0 used.  7051384 avail Mem 
+
+   PID USER      PR  NI    VIRT    RES    SHR S  %CPU %MEM     TIME+ COMMAND
+
+# 说明：
+#   load average: 0.00, 0.01, 0.05：1分钟，5分钟，15分钟负载
+#   %Cpu(s)：CPU
+#   KiB：内存
+#
+#   PID：进程id
+#   USER：进程所属用户
+#   PR：进程优先级，越小越高
+#   NI：负值表示高优先级，正表示低优先级
+#   VIRT：进程使用虚拟内存，单位kb
+#   RES：进程使用物理内存，单位kb
+#   SHR：进程使用共享内存，单位kb
+#   S：进程状态（S休眠、R运行、Z僵死状态、N负数优先级、I空闲状态）
+#   %CPU：进程占用CPU率
+#   %MEM：进程占用内存率
+#   TIME+：进程使用CPU时间总计 ，单位毫秒
+#   COMMAND：进程的命令或进程名称或程序文件路径
+```
+
+![](https://github.com/Doing-code/guide/blob/main/image/linux_top命令内容详解.png)
+
+一般CPU只用关心 us、sy 即可。
+
+top命令支持的选项：
+
+![](https://github.com/Doing-code/guide/blob/main/image/linux_top_支持的选项_部分.png)
+
+top交互式选项：
+
+![](https://github.com/Doing-code/guide/blob/main/image/linux_top交互式选项.png)
+
+补充：H键可以切换进程或线程。
+
+#### 磁盘资源占用
+
+- 命令：`df [-h]`，-h表示使用合适的单位显示。
+
+- 可以使用iostat查看CPU、磁盘相关的详细信息。
+
+- 命令：`iostat [-x] [num1] [num2]`。
+  
+  - -x：显示更多信息。
+  
+  - num1：刷新间隔。
+  
+  - num2：刷新次数。
+
+如果提示未找到命令，则安装`yum install -y sysstat`。
+
+补充：tps（Transaction Per Second），该设备每秒的传输次数。一次传输即`一次IO请求`。多个逻辑请求可能会被合并为`一次IO请求`，那么`一次传输请求`的大小是未知的。
+
+`iostat -x`详细信息字段描述：
+
+![](https://github.com/Doing-code/guide/blob/main/image/linux_top_详细信息字段描述.png)
+
+#### 网络资源占用
+
+查看网络的相关统计。
+
+- 命令：`sar -n DEV num1 num2`。
+  
+  - -n：查看网络，DEV表示查看网络接口。
+  
+  - num1：刷新间隔。为空则查看一次结束。
+  
+  - num2：刷新次数。为空则无限次。
+
+| 字段       | 描述              |
+| -------- | --------------- |
+| IFACE    | 本地网卡接口名称        |
+| rxpck/s  | 每秒接收的数据包        |
+| txpck/s  | 每秒发送的数据包        |
+| rxKB/S   | 每秒接收的数据包大小，单位KB |
+| txKB/S   | 每秒发送的数据包大小，单位KB |
+| rxcmp/s  | 每秒接收的压缩数据包      |
+| txcmp/s  | 每秒发送的压缩包        |
+| rxmcst/s | 每秒接收的多播数据包      |
+
+### 环境变量
+
+使用`env`命令可查看当前系统的环境变量。
+
+```shell
+[root@server7 test]# env
+```
+
+查看环境变量：
+
+```shell
+[root@server7 test]# echo $PATH
+```
+
+临时设置环境变量，命令：`export 变量名=变量值`。
+
+永久生效环境变量：
+
+- 针对当前用户生效，配置在当前用户的：`~/bashrc`文件中。
+
+- 针对所有用户生效，配置在系统的：`/etc/profile`文件中。
+
+通过命令`source /etc/profile`、`source ~/bashrc`生效。
+
+临时修改PATH的值：`export PATH=$PATH:/home/myenv`。将可执行文件所在的目录追加到PATH后。使用`:`分隔。
+
+永久生效则将`export PATH=$PATH:/home/myenv`添加到环境变量文件`/etc/profile`即可。
+
+### 上传下载
+
+命令行方式上传下载。
+
+先命令安装:`yum -y install lrzsz`。
+
+上传：`rz`。
+
+下载：`sz 要下载的文件`。默认下载到桌面的fsdownload文件夹中。
+
+> 补充：rz、sz命令需要终端软件支持。
+
+### 压缩解压
+
+常见的压缩格式：
+
+- zip：Linux、Windows、MacOS
+
+- 7zip：Windows
+
+- rar：Windows
+
+- tar：Linux、MacOS
+
+- gzip：Linux、MacOS
+
+#### tar
+
+.tar：称为tarball，归档文件。封装文件不压缩。
+
+.gz：`.tar.gz`，gzip格式。使用gzip算法压缩文件。
+
+tar命令可以对tar、gzip压缩格式进行压缩和解压缩的操作。
+
+- 命令：`tar [option] 参数1 ... 参数N`。
+
+  - option：
+  
+    - `-z`：gzip格式。不使用`-z`就是tar格式。该选项如果使用，一般处于选项为第一个。
+  
+    - `-x`：解压模式。
+      
+    - `-v`：显示压缩、解压过程，用于查看进度。
+      
+    - `-f`：要创建的文件，或要加压的文件，该选项必须在所有选项中处于最后一个。
+  
+    - `-c`：创建压缩文件，用于压缩模式。
+  
+    - `-C`：解压到指定目录，用于解压模式。单独使用，和其它解压选项分开。
+
+  - 参数：压缩包或者需要压缩的文件，一个或多个。
+
+示例：
+
+```shell
+# 将 1.txt 2.txt 3.txt 压缩到test.tar
+[root@server7 test]# tar -cvf test.tar 1.txt 2.txt 3.txt
+
+# 将 1.txt 2.txt 3.txt 压缩到test.tar.gz
+[root@server7 test]# tar -zcvf test.tar.gz 1.txt 2.txt 3.txt
+
+[root@server7 test]# tar -xvf test.tar -C /home/test
+
+[root@server7 test]# tar -zxvf test.tar.gz -C /home/test
+```
+
+#### zip
+
+压缩文件为zip格式的压缩包。
+
+- 命令：`zip [-r] file1 ... fileN`
+
+  - -r：递归压缩，适用于被压缩的文件中包含文件夹时。
+  
+示例：
+
+```shell
+[root@server7 test]# zip test.zip a.txt b.txt cc.txt
+
+[root@server7 test]# zip -r test.zip test dev cc.txt
+```
+
+#### unzip
+
+解压zip压缩包。
+
+- 命令：`unzip [-d] file`。
+
+  - -d：解压到指定目录。
+  
+  - file：zip压缩包文件。
+  
+示例：
+
+```shell
+[root@server7 test]# unzip test.zip
+
+[root@server7 test]# unzip -d /home/test test.zip
+```
 
 ## 附录
 
@@ -772,3 +1429,9 @@ rwx表示什么意思呢？
 #### less
 
 #### head
+
+### 磁盘管理
+
+#### 挂载&卸载
+
+#### 磁盘分区
