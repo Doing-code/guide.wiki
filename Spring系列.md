@@ -1,4 +1,4 @@
-# SpringMVC
+## SpringMVC
 
 > 解析 @RequestMapping https://blog.csdn.net/qq_33012981/article/details/115081609
 
@@ -11,7 +11,7 @@
 3、视图解析器
 
 ```
-## @RequestMapping 原理
+### @RequestMapping 原理
 1. `org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping#afterPropertiesSet`
 ```java
 public void afterPropertiesSet() {
