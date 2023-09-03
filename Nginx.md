@@ -467,6 +467,279 @@ proxy_send_timeout 120s;
 proxy_read_timeout 120s;
 ```
 
+### 反向代理
+
+- 正向代理：代理的是客户端。
+
+- 反向代理：代理的是服务端。
+
+反向代理中常用的指令：
+
+- proxy_pass：配置代理的服务器地址。
+  
+  - 语法：`proxy_pass <URL>;`
+  
+  ```conf
+  # 例子
+  location /server {
+      # 结尾不加斜杠
+      proxy_pass http://192.168.200.146;
+      # 访问的是：http://192.168.200.146/server/index.html
+  
+      # 结尾加斜杠
+      proxy_pass http://192.168.200.146/;
+      # 访问的是：http://192.168.200.146/index.html
+  }
+  ```
+
+- proxy_set_header：转发给被代理服务器时，设置一些请求头信息。
+  
+  ```conf
+  # 目标服务器
+  server {
+      listen  8080;
+      server_name localhost;
+      default_type text/plain;
+      return 200 $http_username;    # 获取代理服务器发送过来的 http 请求头的 username 值
+  }
+  
+  # 代理服务器
+  server {
+      listen  8080;
+      server_name localhost;
+      location /server {           # 访问 /server 触发代理
+          proxy_pass http://192.168.200.146:8080/;  # 配置服务器 B 的地址
+          proxy_set_header username TOM;  # 发送 key 为 username，value 为 TOM 的请求头给服务器 B
+      }
+  }
+  ```
+
+- proxy_redirect：防止客户端可以看到被代理服务器的地址。
+  
+  - 语法：
+  
+  ```conf
+  # redirect：被代理服务器返回的 Location 值
+  # replacement：要替换 Location 的值
+  proxy_redirect redirect replacement;
+  proxy_redirect default;
+  proxy_redirect off;
+  ```
+  
+  - 为什么要使用`proxy_redirect`指令？
+    
+    - 避免将真实的目标地址暴露给客户端。该指令是用来重置头信息中的『 Location 』和『 Refresh 』的值，防止客户端可以看到被代理服务器的地址。
+  
+  ```conf
+  # 目标服务器
+  server {
+      listen  8081;
+      server_name localhost;
+      if (!-f $request_filename){
+          return 302 http://192.168.200.146;   #  2.如果请求的资源不存在，则重定向到服务器 B
+      }
+  }
+  
+  # 代理服务器
+  server {
+      listen  8081;
+      server_name localhost;
+      location / {
+          proxy_pass http://192.168.200.146:8081/;  # 1.转发给服务器 B
+          proxy_redirect http://192.168.200.146 http://192.168.200.133; # 3.修改服务器 B 的地址
+      }
+  }
+  # 该 server 去请求服务器 B 的欢迎页面
+  server {
+      listen  80;
+      server_name 192.168.200.133;
+      location / {
+          proxy_pass http://192.168.200.146;  # 4.重新发送请求给服务器 B，获取欢迎页面
+      }
+  }
+  ```
+
+思考：在编写 proxy_pass 的时候，后面的值要不要加`/`。
+
+```conf
+server {
+    listen 80;
+    server_name localhost;
+    location / {
+        # 下面两个地址加不加斜杠，效果都一样，因为 location 后的 / 会添加在代理地址后面
+        proxy_pass http://192.168.200.146;
+        proxy_pass http://192.168.200.146/;
+    }
+}
+
+server{
+    listen 80;
+    server_name localhost;
+    location /server {
+        # 下面两个地址必须加斜杠，因为 location 后的 /server 会添加在代理地址后面，第一个将没有 / 结尾
+        #proxy_pass http://192.168.200.146;
+        proxy_pass http://192.168.200.146/;
+    }
+}
+# 上面的 location /server：当客户端访问 http://localhost/server/index.html
+# 第一个 proxy_pass 就变成了 http://localhost/server/index.html
+# 第二个 proxy_pass 就变成了 http://localhost/index.html 效果就不一样了。
+```
+
+如果不以 / 结尾，则 location 后的 /server 会添加在地址后面，所以第一个 proxy_pass 因为没有 / 结尾而被加上 /server，而第二个自带了 / ，所以不会添加 /server。
+
+一般来说：访问任意请求如 /server 时，想要代理到其他服务器的首页，则加 /，否则你如果真的想访问 /server 下的资源，那么不要加 /。所以加了 / 后，请求的是服务器根目录下的资源。
+
+> 斜杠总结参考：https://frxcat.fun/middleware/Nginx/Nginx_Reverse_proxy/#%E6%96%9C%E6%9D%A0%E6%80%BB%E7%BB%93
+
+#### Nginx添加SSL的支持
+
+SSL的支持需要添加`--with-http_ssl_module`模块。ssl指令用来在指定的服务器开启HTTPS，默认关闭。如需开始则使用配置`listen 443 ssl; 或者 ssl on | off;`。
+
+HTTPS 是一种通过计算机网络进行安全通信的传输协议。它经由 HTTP 进行通信，利用 SSL/TLS 建立全通信，加密数据包，确保数据的安全性。
+
+##### SSL相关指令
+
+- `ssl_certificate`：指令是为当前这个虚拟主机指定一个带有 PEM 格式证书的证书。
+  
+  - 语法：`ssl_certificate <file>;`
+
+- `ssl_certificate_key`：指令用来指定 PEM secret key 文件的路径。
+  
+  - 语法：`ssl_ceritificate_key <file>;`
+
+- `ssl_session_cache`：指令用来配置用于 SSL 会话的缓存。
+  
+  - 语法：`ssl_sesion_cache <off | none | [builtin[:size]] [shared:name:size]>`
+    
+    - off：严格禁止使用会话缓存：Nginx 明确告诉客户端会话不能被重用。
+    
+    - none：禁止使用会话缓存，Nginx 告诉客户端会话可以被重用，但实际上并不在缓存中存储会话参数。默认值。
+    
+    - builtin：内置 OpenSSL 缓存，仅在一个工作进程中使用。缓存大小在会话中指定。如果未给出大小，则等于 20480 个会话。使用内置缓存可能会导致内存碎片。
+    
+    - shared：所有工作进程之间共享缓存，缓存的相关信息用 name 和 size 来指定，同 name 的缓存可用于多个虚拟服务器。name 是允许缓存的数据名，size 是允许缓存的数据大小，以字节为单位。
+    
+    ```conf
+    ssl_session_cache builtin:1000 shared:SSL:10m;
+    ```
+
+- `ssl_session_timeout`：指令用于开启 SSL 会话功能后，设置客户端能够反复使用储存在缓存中的会话参数时间，默认值超时时间是 5 秒。
+  
+  - 语法：`ssl_session_timeout <time>;`
+
+- `ssl_ciphers`：指令指出允许的密码，密码指定为 OpenSSL 支持的格式。
+  
+  - 语法：`ssl_ciphers <ciphers>;`
+  
+  使用`openssl ciphers`查看OpenSSl 支持的格式。
+
+- `ssl_prefer_server_ciphers`：指令指定是否服务器密码优先客户端密码，默认关闭，建议开启。
+  
+  - 语法：`ssl_perfer_server_ciphers <on | off>;`
+
+##### SSL通用配置
+
+```conf
+server {
+    listen       80;
+    # ......
+}
+server {
+    listen       443 ssl;        # 开启 SSL 功能
+    server_name  localhost;     # 如果是购买的域名，这里加上该域名
+
+    ssl_certificate      /root/cert/server.cert; # 生成的 cert 或者 pem 证书路径，根据需求修改
+    ssl_certificate_key  /root/cert/server.key; # 生成的 key 证书路径，根据需求修改
+    ssl_session_timeout 5m; 
+    ssl_ciphers ECDHE-RSA-AES128-GCM-SHA256:ECDHE:ECDH:AES:HIGH:!NULL:!aNULL:!MD5:!ADH:!RC4; # 表示使用的加密套件的类型
+    ssl_protocols TLSv1.1 TLSv1.2 TLSv1.3;  # 表示使用的TLS协议的类型
+    ssl_prefer_server_ciphers on;
+
+    location / {
+        root   html;
+        index  index.html index.htm;
+    }
+}
+```
+
+解决默认`http://`问题：
+
+```conf
+server {
+    listen 443 ssl;
+    server_name www.test.com;   # 如果是 www.test.com 发送请求
+
+    location / {
+        # ......
+        rewrite ^(.*)$ https://www.test.com$1;  # 则改为 https 方式
+        # ......
+    }
+    # ......
+}
+```
+
+#### 反向代理系统调优
+
+- `proxy_buffering`：指令用来开启或者关闭代理服务器的缓冲区，默认开启。
+  
+  - 语法：`proxy_buffering <on | off>;`
+
+- `proxy_buffers`：指令用来指定单个连接从代理服务器读取响应的缓存区的个数和大小。
+  
+  - 语法：`proxy_buffers <number> <size>;`。
+  
+  - number：缓冲区的个数，size：每个缓冲区的大小。缓冲区的总大小就是 number * size。
+  
+  - 默认`proxy_buffers 8 4k | 8k`
+
+- `proxy_buffer_size`：指令用来设置从被代理服务器获取的第一部分响应数据的大小。保持与 proxy_buffers 中的 size 一致即可，当然也可以更小。
+  
+  - 语法：`proxy_buffer_size <size>;`。默认`proxy_buffers 8 4k | 8k`。
+
+- `proxy_busy_buffers_size`：指令用来限制同时处于 BUSY 状态的缓冲总大小。
+  
+  - 语法：`proxy_busy_buffers_size <size>;`。默认`proxy_busy_buffers_size 8k | 16K;`。
+
+- `proxy_temp_path`：指令用于当缓冲区存满后，仍未被 Nginx 服务器完全接受，响应数据就会被临时存放在磁盘文件上的该指令设置的文件路径下。
+  
+  - 语法：`proxy_temp_path <path>;`。默认`proxy_temp_path proxy_temp;`。但需要保证path最多设置三层路径。
+
+- `proxy_temp_file_write_size`：指令用来设置磁盘上缓冲文件的大小。
+  
+  - 语法：`proxy_temp_file_write_size <size>;`。默认`proxy_temp_file_write_size 8K | 16K;`。
+
+调优通用配置：
+
+```conf
+proxy_buffering on;
+proxy_buffers 4 64k;
+proxy_buffer_size 64k;
+proxy_busy_buffers_size 128k;
+proxy_temp_file_write_size 128k;
+```
+
+#### 代理服务器获取目标服务器的静态文件
+
+```conf
+server {
+    listen  80;
+    server_name localhost;
+
+    location ~ .* {                            # 如果不是代理网站的根路径，请自行修改
+        proxy_pass http://127.0.0.1:8081;   # 代理的网站地址
+        # 将网站的静态文件也代理过来
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+```
+
+### 负载均衡
+
+
+
 ## 附录
 
 ### nginx中配置root和alias的区别
