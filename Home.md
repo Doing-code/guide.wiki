@@ -21,3 +21,6 @@ Welcome to the guide wiki!
 - TMS（Transportation Management System）：物流管理系统。简单理解就是用于帮助企业管理与实际货物移动（陆运、空运、海运或混合运输方式）相关的物流活动。
 
 WMS、MES、OMS、ERP之间的联系和区别：https://www.bilibili.com/read/cv22451710/
+
+
+SpringCloud几大组件：eureka,gateway,hystrix,feign,config
