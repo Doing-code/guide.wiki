@@ -679,7 +679,7 @@ server {
 }
 ```
 
-#### 反向代理系统调优
+#### 反向代理系统缓冲区调优
 
 - `proxy_buffering`：指令用来开启或者关闭代理服务器的缓冲区，默认开启。
   
@@ -824,7 +824,7 @@ proxy_pass http://192.168.200.146:9093
 
 但是它不会全部访问三个服务器地址，而是根据自己的算法（默认轮询）选择其中一个服务器地址。
 
-七层负载均衡状态：
+#### 七层负载均衡状态
 
 - down：当前的 server 暂时不参与负载均衡。该状态一般会对需要停机维护的服务器进行设置。
 
@@ -864,7 +864,7 @@ server {
 }
 ```
 
-七层负载均衡策略：
+#### 七层负载均衡策略
 
 - 轮询（默认）：每个请求会按时间顺序逐个分配到不同的后端服务器。轮询不需要额外的配置。
 
@@ -899,6 +899,183 @@ server {
     }
 }
 ```
+
+#### 四层负载均衡指令
+
+Nginx在1.9之后，增加了一个stream模块，用来实现四层协议的转发、代理、负载均衡等。用法与http模块类似。
+
+四层协议负载均衡的实现，一般采用LVS、HAProxy、F5等。但要么成本高或者配置麻烦。使用Nginx相对来说跟简单。
+
+Nginx使用四层负载均衡需要用到stream模块，需要添加模块`--with-stream`。
+
+七层负载均衡是在http块中实现的，而四层负载均衡也可以在stream块中实现。stream提供在其中指定流服务器指令的配置文件上下文。和 http 模块同级。
+
+upstream用法与七层负载均衡类似。
+
+用法如下：
+
+```conf
+http {
+    server {
+        listen 80;
+        # ......
+    }
+}
+stream {
+    upstream backend{
+        server 192.168.200.146:6379;
+        server 192.168.200.146:6378;
+    }
+    server {
+        listen 81;
+        proxy_pass backend;
+    }
+}
+```
+
+### Nginx缓存
+
+Nginx 的 Web 缓存服务主要是使用 `ngx_http_proxy_module` 模块相关指令集来完成。
+
+#### 缓存指令
+
+- `proxy_cache_path`：设置缓存文件的存放路径。
+  
+  - 语法：`proxy_cache_path <path> [levels=number] <keys_zone=zone_name:zone_size> [inactive=time][max_size=size];`
+    
+    - levels：指定该缓存空间 path 基础上新建的目录（存储路径在 path 目录基础上再创建新的目录），最多可以设置 3 层，每层取 1 到 2 个字母作为目录名。字母名从 MD5 加密的值后面往前截取。
+    
+    - keys_zone：用来为这个缓存区设置名称和指定大小。
+    
+    - inactive：指定的时间内未访问的缓存数据会从缓存中删除，默认情况下，inactive 设置为 10 分钟。
+    
+    - max_size：设置最大缓存空间，如果缓存空间存满，默认会覆盖缓存时间最长的资源，默认单位为兆。
+  
+  ```conf
+  # 假设 proxy_cache_key 为 kele，通过 MD5 加密以后的值为 27ce47ea65c1381dbe5175f7c77d8a3a
+  # levels=1:2    # 最终的存储路径为 /usr/local/proxy_cache/a/a3，每层截取个数根据 1:2
+  # levels=2:1:2  # 最终的存储路径为 /usr/local/proxy_cache/3a/a/d8，每层截取个数根据 2:1:2
+  # levels=2:2:2  # 最终的存储路径为 /usr/local/proxy_cache/3a/8a/7d，每层截取个数根据 2:2:2
+  # keys_zone=kele:200m  # 缓存区的名称是 kele，大小为 200M，1M 大概能存储 8000 个 keys
+  # inactive=1d   # 缓存数据在 1 天内没有被访问就会被删除
+  # max_size=20g    # 最大缓存空间为 20G
+  
+  http{
+      proxy_cache_path /usr/local/proxy_cache keys_zone=kele:200m levels=1:2:1 inactive=1d max_size=20g;
+  }
+  ```
+
+- `proxy_cache`：开启或关闭代理缓存，如果是开启则自定义使用哪个缓存区来进行缓存。默认关闭。
+  
+  - 语法：`proxy_cache <zone_name | off>;`
+  
+  - 缓存区的名称`zone_name`必须是 proxy_cache_path 里的 keys_zone 生成的缓存名。
+
+- `proxy_cache_key`：设置 Web 缓存的 key 值，Nginx 会根据 key 值利用 MD5 计算处哈希值并缓存起来，作为缓存目录名的参考。
+  
+  - 语法：`proxy_cache_key <key>;`。
+
+- `proxy_cache_valid`：对不同返回状态码的 URL 设置不同的缓存时间。
+  
+  - 语法：`proxy_cache_valid [code ...... ] <time>;`。
+  
+  ```conf
+  proxy_cache_valid 200 302 10m; # 为 200 和 302 的响应 URL 设置 10 分钟缓存时间
+  proxy_cache_valid 404 1m;      # 为 404 的响应 URL 设置 1 分钟缓存时间
+  proxy_cache_valid any 1m;      # 对所有响应状态码的URL都设置 1 分钟缓存时间
+  ```
+
+- `proxy_cache_min_uses`：设置资源被访问多少次后才会被缓存。默认是 1 次。
+  
+  - 语法：`proxy_cache_min_uses <number>;`
+
+- `proxy_cache_methods`：设置缓存哪些 HTTP 方法的请求资源。默认缓存 HTTP 的 GET 和 HEAD 方法的请求资源，不缓存 POST 方法的请求资源。
+  
+  - 语法：`proxy_cache_methods <GET | HEAD | POST>;`
+
+#### 缓存用法
+
+```conf
+# 代理服务器
+http{
+    proxy_cache_path /usr/local/proxy_cache levels=2:1 keys_zone=bing:200m inactive=1d max_size=20g;
+
+    upstream backend{
+        server 192.168.200.146:8080;   # 服务器 A 的地址
+    }
+    server {
+        listen       8080;                 # 监听 8080 端口
+        server_name  localhost;         # 监听 localhost 的IP
+        location / {                    # 监听包含 / 的请求
+            proxy_cache bing;            # 开启 bing 缓存区，和第 2 行的 keys_zone 对应
+            proxy_cache_key kele;          # 缓存的 key 值，会被 MD5 解析成字符串用于生成缓存的目录
+            proxy_cache_min_uses 5;     # 资源被访问 5 次后才会被缓存
+            proxy_cache_valid 200 5d;    # 为 200 响应 URL 设置 5 天缓存时间
+            proxy_cache_valid 404 30s;  # 为 404 的响应 URL 设置 30 秒缓存时间
+            proxy_cache_valid any 1m;    # 为除了上方的任意响应 URL 设置 1 分钟缓存时间
+            add_header nginx-cache "$upstream_cache_status";  # 将缓存的状态放到请求头里
+            proxy_pass http://backend/js/;  # 代理 backend，将 /js/ 追加到 backend 模块里的地址后面
+        }
+    }
+}
+```
+
+#### 缓存删除
+
+- 删除缓存目录
+  
+  ```shell
+  # 假设缓存目录是 /usr/local/proxy_cache/
+  rm -rf /usr/local/proxy_cache/
+  ```
+
+- 使用第三方扩展模块 `ngx_cache_purge` 进行删除缓存。使用前需要添加模块。
+  
+  语法：`proxy_cache_purge <cache> <key>`。cache 是 proxy_cache，key 是 proxy_cache_key。
+  
+  ```conf
+  server{
+      location ~/purge(/.*) {
+          proxy_cache_purge bing kele;
+      }
+  }
+  ```
+
+#### 不缓存数据
+
+不是所有的数据都适合进行缓存。
+
+- `proxy_no_cache`：定义不将数据进行缓存的条件，也就是不缓存指定的数据。
+  
+  - 语法：`proxy_no_cache <string> ...... ;`。可设置多个 string。
+  
+  - `proxy_no_cache $cookie_nocache $arg_nocache $arg_comment;`
+
+- `proxy_cache_bypass`：设置不从缓存中获取数据的条件，也就是虽然缓存了指定的资源，但请求过来也不会去获取它，而是去服务器里获取资源。
+  
+  - 语法：`proxy_cache_bypass <string> ...... ;`
+  
+  - `proxy_cache_bypass $cookie_nocache $arg_nocache $arg_comment;`
+
+上述两个指令都有一个指定的条件，这个条件可以是多个，并且多个条件中至少有一个不为空且不等于「0」，则条件满足成立。
+
+资源不缓存配置：
+
+```conf
+server {
+    listen    8080;
+    server_name localhost;
+    location / {
+        if ($request_uri ~ /.*\.js$){
+            set $nocache 1;
+        }
+        proxy_no_cache $nocache $cookie_nocache $arg_nocache $arg_comment;
+        proxy_cache_bypass $nocache $cookie_nocache $arg_nocache $arg_comment;
+    }
+}
+```
+
+如果 `$nocache $cookie_nocache $arg_nocache $arg_comment` 任意不为空或 0，则访问的资源不进行缓存
 
 ## 附录
 
