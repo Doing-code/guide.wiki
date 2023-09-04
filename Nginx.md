@@ -1075,7 +1075,45 @@ server {
 }
 ```
 
-如果 `$nocache $cookie_nocache $arg_nocache $arg_comment` 任意不为空或 0，则访问的资源不进行缓存
+如果 `$nocache $cookie_nocache $arg_nocache $arg_comment` 任意不为空或 0，则访问的资源不进行缓存。
+
+### Nginx集群搭建
+
+如果使用单机Nginx，当Nginx宕机后，那么整个系统都会处于瘫痪状态。如何解决？答案就是Nginx集群。
+
+至少需要两台以上的 Nginx 服务器对外提供服务，这样的话就可以解决其中一台宕机了，另外一台还能对外提供服务，但是如果是两台 Nginx 服务器的话，会有两个 IP 地址，用户该访问哪台服务器，用户怎么知道哪台是好的，哪台是宕机了的？
+
+如上问题使用 Keepalived 解决，Keepalived主要是通过VRRP协议实现高可用功能。
+
+基本思路就是：使用Keepalived后，会暴露一个虚拟ip用来和客户端交互，而一旦客户端请求到虚拟ip，虚拟ip就会发送给master的Nginx。如果master的Nginx宕机了，才会发送给Backup的Nginx进行路由。
+
+> 具体搭建参考：https://www.bilibili.com/video/BV1ov41187bq?p=128
+
+### Nginx站点下载&认证
+
+配置模板：
+
+```conf
+location /download {
+    root /opt;                # 下载目录所在的路径，location 后面的 /download 拼接到 /opt 后面
+    # 以这些后缀的文件点击后为下载，注释掉则 txt 等文件是在网页打开并查看内容
+    if ($request_filename ~* ^.*?\.(txt|doc|pdf|rar|gz|zip|docx|exe|xlsx|ppt|pptx|conf)$){
+			  add_header Content-Disposition 'attachment;';
+		  }
+    autoindex on;			  # 启用目录列表的输出
+    autoindex_exact_size on;  # 在目录列表展示文件的详细大小
+    autoindex_format html;	  # 设置目录列表的格式为 html
+    autoindex_localtime on;   # 目录列表上显示系统时间
+}
+```
+
+root 指令后面必须是下载路径，因为我的下载路径是 /opt/download，所以这里填写 /opt，而 location 的 /download 会自动拼接到后面，形成完整的下载路径。
+
+> 认证参考：https://www.bilibili.com/video/BV1ov41187bq?p=140
+
+### lua
+
+> lua脚本编写参考：http://www.lua.org/manual/5.4/
 
 ## 附录
 
