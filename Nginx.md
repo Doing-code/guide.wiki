@@ -738,7 +738,167 @@ server {
 
 ### 负载均衡
 
+- 四层负载均衡指的是在OSI模型中的传输层，主要是基于ip+port的负载均衡。
 
+- 七层负载均衡指的是在应用层，主要是基于虚拟的URL或主机ip的负载均衡。
+
+- 两者的区别：
+  
+  - 四层负载均衡数据包是在底层就进行了分发，而七层负载均衡数据包则在最顶端进行分发，所以四层负载均衡的效率比七层负载均衡的要高（四层比七层少，速度块，效率高，但是可能请求丢失等）
+  
+  - 四层负载均衡不识别域名，而七层负载均衡识别域名。
+
+实际环境采用的是：四层负载(LVS) + 七层负载(Nginx)
+
+#### 七层负载均衡指令
+
+Nginx 要实现七层负载均衡需要用到 proxy_pass 代理模块配置。Nginx默认安装支持这个模块。
+
+Nginx 的负载均衡是在 Nginx 反向代理的基础上把用户的请求根据指定的算法分发到一组「upstream 虚拟服务池」。
+
+- upstream：该指令是用来定义一组服务器，服务器可以指定不同的权重，默认为 1。它们可以是监听不同端口的服务器，也可以是同时监听 TCP 和 Unix socket 的服务器。
+  
+  - 语法：`upstream <name> {ip+port;ip+port ...}`
+
+- server：该指令用来指定后端服务器的名称和一些参数，可以使用域名、IP、端口或者 Unix socket。
+  
+  - 语法：`server <name> [paramerters]`
+  
+  - server 后的 name 就是 upstream 后的 name，两者保持一致。
+
+- 案例
+
+```conf
+# 服务器 1
+server {
+    listen   9001;
+    server_name localhost;
+    default_type text/html;
+    location /{
+        return 200 '<h1>192.168.200.146:9001</h1>';
+    }
+}
+
+# 服务器 2
+server {
+    listen   9002;
+    server_name localhost;
+    default_type text/html;
+    location /{
+        return 200 '<h1>192.168.200.146:9002</h1>';
+    }
+}
+
+# 服务器 3
+server {
+    listen   9003;
+    server_name localhost;
+    default_type text/html;
+    location / {
+        return 200 '<h1>192.168.200.146:9003</h1>';
+    }
+}
+
+# 代理服务器
+upstream backend{
+    server 192.168.200.146:9091;
+    server 192.168.200.146:9092;
+    server 192.168.200.146:9093;
+}
+server {
+    listen 8083;
+    server_name localhost;
+    location / {
+        proxy_pass http://backend;   # backend 要对应上 upstream 后的值，根据需求修改
+    }
+}
+```
+
+此时访问代理服务器的地址`http://192.168.200.133:8083`，它会找到proxy_pass的值，即会根据backend找到对应的upstream中的地址，替换掉backend。如下所示：
+
+```text
+proxy_pass http://192.168.200.146:9091
+proxy_pass http://192.168.200.146:9092
+proxy_pass http://192.168.200.146:9093
+```
+
+但是它不会全部访问三个服务器地址，而是根据自己的算法（默认轮询）选择其中一个服务器地址。
+
+七层负载均衡状态：
+
+- down：当前的 server 暂时不参与负载均衡。该状态一般会对需要停机维护的服务器进行设置。
+
+- backup：将该服务器标记为备份服务器，当主服务器不可用时，才用备份服务器来传递请求。
+  
+  - 它不同于 down 指令，down 指令将服务器永久禁止，而 backup 指令仅仅临时禁止，当主服务器不可用后，临时禁止的服务器就会站出来。
+
+- max_fails：设置允许请求代理服务器失败的次数，默认为 1。
+
+- fail_timeout：设置经过 max_fails 失败后，服务暂停的时间，默认是 10 秒。
+
+- max_cons：用来限制同时连接到 upstream 负载上的单个服务器的最大连接数。默认为 0，表示不限制，使用该配置可以根据后端服务器处理请求的并发量来进行设置，防止后端服务器被压垮。
+
+七层负载均衡状态的用法：
+
+```conf
+upstream backend{
+    # 暂时不参与负载均衡
+    server 192.168.200.146:9001 down;
+
+    # 标记为备份服务器
+    server 192.168.200.146:9002 backup;
+
+    # 该服务器最大能被 2 个客户端请求。
+    server 192.168.200.146:9003 max_conns=2;
+
+    # 允许请求代理服务器失败三次，并且请求失败后，服务暂停15秒
+    server 192.168.200.146:9003 max_fails=3 fail_timeout=15;
+}
+
+server {
+    listen 8083;
+    server_name localhost;
+    location / {
+        proxy_pass http://backend;
+    }
+}
+```
+
+七层负载均衡策略：
+
+- 轮询（默认）：每个请求会按时间顺序逐个分配到不同的后端服务器。轮询不需要额外的配置。
+
+- weight：权重方式。用来设置服务器的权重，默认为 1，权重数据越大，被分配到请求的几率越大；该权重值，主要是针对实际工作环境中不同的后端服务器硬件配置进行调整的，所有此策略比较适合服务器的硬件配置差别比较大的情况。
+
+- ip_hash：依据IP分配方式。使用 ip_hash 指令无法保证后端服务器的负载均衡，可能导致有些后端服务器接收到的请求多，有些后端服务器接收的请求少，而且设置后端服务器权重等方法将不起作用。
+
+- least_conn：依据最少连接方式。此负载均衡策略适合请求处理时间长短不一造成服务器过载的情况。
+
+- url_hash：依据URL分配方式。
+
+- fair：依据响应时间方式。根据页面大小、加载时间长短智能的进行负载均衡。使用fair需要添加`nginx-upstream-fair`模块。
+
+七层负载均衡策略的用法：
+
+```conf
+upstream backend{
+    # server 192.168.200.146:9001 weight=10;
+    # ip_hash;
+    # least_conn;
+    # hash &request_uri;
+    # fair;
+    server 192.168.200.146:9002;
+    server 192.168.200.146:9003;
+}
+
+server {
+    listen 8083;
+    server_name localhost;
+    location /{
+        proxy_pass http://backend;
+    }
+}
+```
 
 ## 附录
 
