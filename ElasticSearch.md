@@ -708,6 +708,8 @@ GET http://localhost:9200/shopping/_search
 
 限定field的类型及长度等信息。
 
+对于已经存在的映射字段，我们不能更新，更新必须创建新的索引进行数据迁移。
+
 如果对已存在的index进行修改mapping，相对比较复杂。以下演示create时的映射关系。
 
 ```text
@@ -735,6 +737,451 @@ PUT http://localhost:9200/new_shopping/_search
 ```
 
 ## 进阶
+
+### 集群环境搭建
+
+单台ElasticSearch服务器对外提供服务，往往都会有最大的负载能力，超过这个阈值，服务器性能就会大打折扣甚至不可用，所以生产环境中，一般都是以集群环境运行ElasticSearch。
+
+除了负载能力，单机服务器也存在其他问题：
+
+- 单台机器存储容量有限。
+
+- 单服务器容易出现单点故障，无法实现高可用。
+
+- 单服务的并发处理能力有限。
+
+配置服务器集群时，集群中节点数量没有限制，大于等于两个节点就可以看作是集群。一般从高性能及高可用考虑的话，集群节点数都是3个以上。
+
+集群Cluster：一个ElasticSearch集群有一个唯一标识，默认`elasticsearch`。
+
+节点Node：一个节点就是集群中的一个服务器，作为集群的一部分，它存储数据，且参与 集群的索引和搜索功能。节点也有一个唯一标识。
+
+#### Windows
+
+node-1节点配置
+
+```yaml
+# Use a descriptive name for your cluster:
+cluster.name: my-application
+# Use a descriptive name for the node:
+node.name: node-1
+node.master: true
+node.data: true
+# ----------------------------------- Memory -----------------------------------
+#bootstrap.memory_lock: true
+network.host: localhost
+# Set a custom port for HTTP:
+http.port: 9201
+transport.tcp.port: 9301
+# 跨域配置 
+http.cors.enabled: true
+http.cors.allow-origin: "*"
+```
+
+node-2节点配置
+
+```yaml
+#节点 2 的配置信息：
+#集群名称，节点之间要保持一致
+cluster.name: my-elasticsearch
+#节点名称，集群内要唯一
+node.name: node-2
+node.master: true
+node.data: true
+#ip 地址
+network.host: localhost
+#http 端口
+http.port: 9202
+#tcp 监听端口
+transport.tcp.port: 9302
+discovery.seed_hosts: ["localhost:9301"]
+discovery.zen.fd.ping_timeout: 1m
+discovery.zen.fd.ping_retries: 5
+#集群内的可以被选为主节点的节点列表
+#cluster.initial_master_nodes: ["node-1", "node-2","node-3"]
+#跨域配置
+#action.destructive_requires_name: true
+http.cors.enabled: true
+http.cors.allow-origin: "*"
+```
+
+node-3节点配置
+
+```yaml
+#节点 3 的配置信息：
+#集群名称，节点之间要保持一致
+cluster.name: my-elasticsearch
+#节点名称，集群内要唯一
+node.name: node-3
+node.master: true
+node.data: true
+#ip 地址
+network.host: localhost
+#http 端口
+http.port: 9203
+#tcp 监听端口
+transport.tcp.port: 9303
+#候选主节点的地址，在开启服务后可以被选为主节点
+discovery.seed_hosts: ["localhost:9301", "localhost:9302"]
+discovery.zen.fd.ping_timeout: 1m
+discovery.zen.fd.ping_retries: 5
+#集群内的可以被选为主节点的节点列表
+#cluster.initial_master_nodes: ["node-1", "node-2","node-3"]
+#跨域配置
+#action.destructive_requires_name: true
+http.cors.enabled: true
+http.cors.allow-origin: "*"
+```
+
+依次启动node-1、node-2、node-3。
+
+```text
+GET http://localhost:9201/_cluster/health
+
+# 响应
+{
+    "cluster_name": "my-application",
+    "status": "green",
+    "timed_out": false,
+    "number_of_nodes": 3,
+    "number_of_data_nodes": 3,
+    "active_primary_shards": 0,
+    "active_shards": 0,
+    "relocating_shards": 0,
+    "initializing_shards": 0,
+    "unassigned_shards": 0,
+    "delayed_unassigned_shards": 0,
+    "number_of_pending_tasks": 0,
+    "number_of_in_flight_fetch": 0,
+    "task_max_waiting_in_queue_millis": 0,
+    "active_shards_percent_as_number": 100.0
+}
+```
+
+status字段有三种取值（表示当前集群在总体上是否工作正常）：
+
+1. green：所有的主分片和副本分片都正常运行。
+
+2. yellow：所有的主分片都正常运行，但不是所有的副本分片都正常运行。
+
+3. red：有主分片没能正常运行。
+
+#### Linux
+
+1. 解压
+
+```shell script
+tar -zxvf elasticsearch-7.8.0-linux-x86_64.tar.gz
+
+# 重命名
+# mv elasticsearch-7.8.0 es
+```
+
+2. 创建用户
+
+因为安全问题，ElasticSearch不允许root用户直接运行，所以需要创建用户
+
+```shell script
+useradd es
+passwd es
+
+# 文件夹所有者
+chown -R es:es /mydata/es
+```
+
+3. 修改配置文件
+
+```shell script
+vim /mydata/es/config/elasticsearch.yml
+# 加入如下配置
+#集群名称
+cluster.name: cluster-es
+#节点名称， 每个节点的名称不能重复
+node.name: node-1
+#ip 地址， 每个节点的地址不能重复
+network.host: 192.168.44.154
+#是不是有资格主节点
+node.master: true
+node.data: true
+http.port: 9200
+# head 插件需要这打开这两个配置
+http.cors.allow-origin: "*"
+http.cors.enabled: true
+http.max_content_length: 200mb
+#es7.x 之后新增的配置，初始化一个新的集群时需要此配置来选举 master
+cluster.initial_master_nodes: ["node-1"]
+#es7.x 之后新增的配置，节点发现
+discovery.seed_hosts: ["192.168.44.154:9300","192.168.44.155:9300","192.168.44.156:9300"]
+gateway.recover_after_nodes: 2
+network.tcp.keep_alive: true
+network.tcp.no_delay: true
+transport.tcp.compress: true
+#集群内同时启动的数据任务个数，默认是 2 个
+cluster.routing.allocation.cluster_concurrent_rebalance: 16
+#添加或删除节点及负载均衡时并发恢复的线程个数，默认 4 个
+cluster.routing.allocation.node_concurrent_recoveries: 16
+#初始化数据恢复时，并发恢复线程的个数，默认 4 个
+cluster.routing.allocation.node_initial_primaries_recoveries: 16
+
+vim /etc/security/limits.conf
+# 在文件末尾中增加下面内容
+# 每个进程可以打开的文件数的限制
+es soft nofile 65536
+es hard nofile 65536
+
+vim /etc/security/limits.d/20-nproc.conf
+# 在文件末尾中增加下面内容
+# 每个进程可以打开的文件数的限制
+es soft nofile 65536
+es hard nofile 65536
+# 操作系统级别对每个用户创建的进程数的限制
+* hard nproc 4096
+# 注： * 代表 Linux 所有用户名称
+
+vim /etc/sysctl.conf
+# 在文件中增加下面内容
+# 一个进程可以拥有的 VMA(虚拟内存区域)的数量,默认值为 65536
+vm.max_map_count=655360
+
+# 重新加载
+sysctl -p
+```
+
+4. 启动elasticsearch
+
+```shell script
+# 启动前需要切换用户，
+su es
+
+cd /mydata/es/
+
+bin/elasticsearch
+# 后台启动
+bin/elasticsearch -d
+```
+
+在每一个es节点所处的服务器上都执行1~4步骤，其中步骤3能够通过文件分发，避免手动更改每一台服务器。但是还需要手动修改es节点的`network.host`。
+
+集群搭建成功后访问`http://192.168.44.154:9200/_cat/nodes`，有响应说明搭建成功。
+
+### 核心概念
+
+#### 索引（Index）
+
+索引能够关联数据。
+
+一个索引就是多个文档的集合。能搜索的数据必须索引，这样的好处是可以提高查询速度。
+
+ElasticSearch索引的精髓：一切设计都是为了提高搜索的性能。
+
+#### 类型（Type ）
+
+ElasticSearch 7.X版本中默认不再支持自定义索引类型，默认类型为`_doc`。
+
+#### 文档（Document）
+
+一个文档是一个可被索引的基础信息单元，即一条数据。文档以JSON格式表示。
+
+在一个 index/type 中，可以存储任意多的文档。
+
+#### 字段（Field）
+
+类比为MySQL中Table的字段。
+
+#### 映射（mapping）
+
+mapping是处理数据的方式和规则方面做一些限制。如某个字段的数据类型、默认值、分析器、是否被索引等。
+
+需要考虑如何建立映射才能对性能更好。
+
+#### 分片（shards）
+
+可以理解为Redis中的集群分片，MySQL中的分表。其思想就是将一个超大文件，分别存储到集群中的多个节点中，避免数据集中导致响应慢。所有分片合在一起就是完整的数据。
+
+分片可以扩展容量、也能够在分片上进行分布式的、并行的操作，进而提高性能/吞吐量。（负载均衡）
+
+每个分片本身也是一个功能完善并且独立的索引。
+
+一个Lucene索引在Elasticsearch被称作分片。一个Elasticsearch索引是分片的集合。当Elasticsearch在索引中搜索的时候，它发送查询到每一个属于索引的分片（Lucene 索引），然后合并每个分片的结果到一个全局的结果集。
+
+优先保证主分片的数据存储，然后副本分片和主分片进行同步。
+
+#### 副本（Replicas）
+
+ElasticSearch中的副本机制简单可以理解为主从复制。允许对数据进行拷贝。分片的副本。类比为Kafka的partition和replication。
+
+在分片/节点故障的情况下，提供高可用。且副本一般不与master分片置于同一节点上。
+
+扩展吞吐量。因为搜索可以在所有的副本上并行运行。
+
+当分片所在的机器宕机时,Elasticsearch可以使用其副本进行恢复,从而避免数据丢失。
+
+#### 分配（allocation）
+
+将分片分配给节点的过程，包括分配主分片或副本。如果是副本，还包含从主分片复制数据的过程。这个过程是由master节点完成的。
+
+### ElasticSearch架构
+
+![](https://github.com/Doing-code/guide/blob/main/image/ElasticSearch架构.png)
+
+### 分片集群
+
+```text
+PUT http://127.0.0.1:1001/users
+{
+    "settings" : {
+        "number_of_shards" : 3,
+        "number_of_replicas" : 1
+    }
+}
+```
+
+如上表示，创建名为users的索引，并且将分配3个主分片和一份副本，即每个主分片都拥有一个副本分片。
+
+### 故障转移
+
+单节点集群会有单点故障的问题。
+
+当部署多节点组成集群后，当集群中任一节点出现故障，都不会导致集群的不可用，可以从另一个节点中获取数据。既可以从主分片又可以从副本分片上获得文档。
+
+故障转移可以理解为当master节点不可用时，重新选举新的master节点对外提供服务。保证集群的高可用性。
+
+当主节点宕机后，为了保持整个集群的可用性，从节点将会自动切换成为新的主节点。这个过程称为故障转移。
+
+### 水平扩容
+
+扩容针对的是副本，主分片的数量再索引创建时就确定了。分片数量定义了这个索引能够存储的最大数据量。读操作（搜索）和返回数据可以同时被主分片和副本分片所处理。
+
+当集群中再添加一个节点，集群会为了分散负载而对分片进行重新分配。
+
+```text
+PUT http://127.0.0.1:1001/users/_settings
+{
+    "number_of_replicas" : 2
+}
+```
+
+动态将索引users扩容为副本分片为2，即每个主分区都有两个副本分区。
+
+更多的副本分片数提高了数据冗余量，可以保证在失去n-1个节点的情况下不丢失数据。（n为副本数）
+
+### 应对故障
+
+当集群中master节点故障下线，集群中其它节点会选举出一个新的master节点对外提供服务。当故障节点恢复后重启，作为从节点。如果故障节点恢复后依然拥有着之前的分片，它将尝试去重用它们，同时仅从主分片复制发生了修改的数据文件。
+
+需要在配置文件中添加发现集群的配置：
+
+```yaml
+discovery.seed_hosts: ["192.168.44.155:9302", "192.168.44.156:9302"]
+```
+
+### 路由计算&分片控制
+
+路由计算：决定文档数据被存储在哪个分片中。计算规则`shard = hash(routing) % number_of_primary_shards`，routing 是一个可变值，默认是文档的 _id ，也可以设置成一个自定义的值。number_of_primary_shards时主分片的数量。
+
+分片控制：可以理解为负载均衡，默认分片控制是轮询。
+
+且文档API可以接收routing路由参数可以通过该参数指定存储分片。
+
+### 数据写流程
+
+> 这部分流程可以类比Kafka的副本同步（Leader、Follower）。
+
+1. 客户端请求集群任意节点，集群任意节点都是协调节点。
+
+2. 协调节点通过路由计算得到应该存储到指定主分片上，并将请求转发到指定主分片所在的节点。
+
+3. 由主分片处理数据存储等操作。
+
+4. 主分片需要将数据发送给副本分片，完成副本备份。
+
+5. 副本完成备份后，ack响应。
+
+6. 主分片收到副本分片的ack后，将执行结果响应给客户端。
+
+在客户端收到成功响应时，文档变更已经在主分片和所有副本分片中同步完成，变更是安全的。
+
+新建、索引和删除请求都是写操作，必须要在主分片上执行操作后，才能被副本分片拷贝。
+
+### 数据读流程
+
+1. 客户端请求集群任意节点，集群任意节点都是协调节点。
+
+2. 协调节点通过路由计算得到所在的分片以及所有副本。
+
+3. ES通过负载均衡，轮询所有节点，并将请求转发到指定节点。
+
+4. 节点返回查询结果，将结果响应给客户端。
+
+### 更新流程&批量操作流程
+
+![](https://github.com/Doing-code/guide/blob/main/image/es更新流程.png)
+
+更新流程：
+
+1. 客户端向集群中A节点发送更新请求。
+
+2. A节点通过路由计算确定主分片所在的C节点。
+
+3. C节点从主分片中检索文档，修改`_source`字段中的JSON，并且尝试重新索引主分片的文档，如果文档已经被另一个进程修改，那么C节点会继续重新索引主分片的文档，超过`retry_on_conflict`次后放弃。
+
+4. 如果C节点成功地更新文档，它会将新版本的文档并行同步到所有的副本分片上，重新建立索引。一旦所有副本分片都响应成功，那么C节点向A节点（协调节点）响应成功，A节点向客户端响应成功。
+
+当主分片把更改转发到副本分片时，它不会转发更新请求。相反，它转发完整文档的新版本。请记住，这些更改将会异步转发到副本分片，并且不能保证它们以发送它们相同的顺序到达。
+
+批量操作流程：
+
+mget和 bulk API的模式类似于单文档模式。区别在于协调节点知道每个文档存在于哪个分片中。它将多文档请求分解成每个分片的多文档请求，并且将这些请求并行转发到每个参与节点。
+
+协调节点一旦收到来自每个节点的应答，就将每个节点的响应收集整理成单个响应，返回给客户端。
+
+而这个批量操作，可以理解成Redis的pipeline，一次网络IO发送多个文档命令，节省网络资源的开销。
+
+mget工作模式：
+
+![](https://img-blog.csdnimg.cn/img_convert/b90ea9c79138d8361ca339cff205fdb0.png)
+
+1. 客户端向集群中A节点发送mget请求。
+
+2. A节点为每个分片构建多文档获取请求，然后并行转发这些请求到所需的主分片或者副本分片的节点上。一旦收到所有的答复，A节点构建响应并返回给客户端。
+
+可以对docs数组中每个文档设置routing参数。
+
+bulk API工作模式：允许在单个批量请求中执行多个创建、索引、删除和更新请求
+
+![](https://img-blog.csdnimg.cn/img_convert/83499315a7b8ab81471a88f3e142f0a8.png)
+
+1. 客户端向集群中A节点发送bulk请求。
+
+2. A节点为每个节点创建一个批量请求，并将这些请求并行转发到每个包含主分片的节点上。
+
+3. 主分片顺序执行每个操作，当每个操作执行成功时，主分片就会并行转发新文档到副本分片，然后再执行下一个操作。一旦所有的副本分片都响应成功，该节点则会向A节点响应成功，最后A节点将结构收集并整理响应给客户端。
+
+### 倒排索引
+
+### 文档搜索
+
+### 文档刷新&刷写&合并
+
+### 文档分析
+
+### 文档控制
+
+### 文档展示&Kibana
+
+## 优化
+
+### 硬件选择
+
+### 分片策略
+
+### 路由选择
+
+### 写入优化
+
+### 内存设置
+
+### 重要配置
 
 ## 附录
 
@@ -775,3 +1222,11 @@ PUT http://localhost:9200/new_shopping/_search
     }
 }
 ```
+
+### Elasticsearch的查询过程
+
+一个搜索请求必须询问请求的索引中所有分片的某个副本来进行匹配。
+
+假设一个索引有5个主分片，每个主分片有1个副分片，共10个分片，一次搜索请求会由5个分片来共同完成，它们可能是主分片，也可能是副分片。也就是说，一次搜索请求只会命中所有分片副本中的一个。
+
+两阶段：查询（Query）阶段和取回（Fetch）阶段。
