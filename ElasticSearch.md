@@ -30,7 +30,7 @@ name      1001, 1002
 zhang     1001
 ```
 
-#### 创建索引
+### 创建索引
 
 ```text
 PUT http://localhost:9200/shopping
@@ -47,7 +47,7 @@ PUT http://localhost:9200/shopping
 
 原因是PUT请求具有幂等性，即多次请求的结果都是一样的。而POST请求不具备这样的特性。
 
-#### 查询&删除索引
+### 查询&删除索引
 
 查询指定索引
 
@@ -96,7 +96,7 @@ DELETE http://localhost:9200/shopping
 }
 ```
 
-#### 创建文档
+### 创建文档
 
 POST请求
 
@@ -154,7 +154,7 @@ PUT http://localhost:9200/shopping/_doc/1002
 
 而请求路径中的`_doc`表示文档数据的意思。
 
-#### 查询文档
+### 查询文档
 
 指定查询（id）
 
@@ -216,7 +216,7 @@ GET http://localhost:9200/shopping/_search
 }
 ```
 
-#### 修改&删除文档
+### 修改&删除文档
 
 全量更新
 
@@ -295,7 +295,7 @@ DELETE http://localhost:9200/shopping/_doc/1001
 }
 ```
 
-#### 条件&分页&排序查询
+### 条件&分页&排序查询
 
 GET请求也能接收请求体，但实际生产中并不会这么做。
 
@@ -420,7 +420,7 @@ GET http://localhost:9200/shopping/_search
 }
 ```
 
-#### 多条件&范围查询
+### 多条件&范围查询
 
 多条件查询（must）
 
@@ -534,7 +534,7 @@ GET http://localhost:9200/shopping/_search
 }
 ```
 
-#### 全文检索&完全匹配&高亮查询
+### 全文检索&完全匹配&高亮查询
 
 ES会将数据文字进行分词拆解操作，并将拆解后的数据保存到倒排索引中，这样即使使用文字的一部分，也能将数据查询。这种方式称为全文检索。
 
@@ -627,7 +627,7 @@ GET http://localhost:9200/shopping/_search
 
 高亮查询就是将需要高亮显示的字段添加特殊的样式。
 
-#### 聚合查询
+### 聚合查询
 
 > 只列举两个常见聚合操作，更多聚合操作查询请参考官网：https://www.elastic.co/guide/en/elasticsearch/reference/8.9/search-aggregations.html
 
@@ -704,7 +704,7 @@ GET http://localhost:9200/shopping/_search
 }
 ```
 
-#### 映射关系
+### 映射关系
 
 限定field的类型及长度等信息。
 
