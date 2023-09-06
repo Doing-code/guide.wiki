@@ -1,16 +1,16 @@
-# ElasticSearch
+# Elasticsearch
 
 ## 入门 
 
-ElasticSearch是基于Java开发的，所以本身也支持通过Java API的方式对ElasticSearch进行访问。但是ElasticSearch也提供RESTful风格的访问。
+Elasticsearch是基于Java开发的，所以本身也支持通过Java API的方式对Elasticsearch进行访问。但是Elasticsearch也提供RESTful风格的访问。
 
 ### 概念
 
-ElasticSearch与MySQL概念类比：Index <--> Database。Type（类型） <--> Table（表），Document（文档） <--> Row（行），Fields（字段） <--> Colunm（列）。
+Elasticsearch与MySQL概念类比：Index <--> Database。Type（类型） <--> Table（表），Document（文档） <--> Row（行），Fields（字段） <--> Colunm（列）。
 
-但是在ElasticSearch7.X中，Type概念被移除。再6.X中，一个Index下只能包含一个Type。
+但是在Elasticsearch7.X中，Type概念被移除。再6.X中，一个Index下只能包含一个Type。
 
-原因是ElasticSearch是全文索引，使用的是倒排索引。如果有Type的概念就与全文索引相违背了。如：
+原因是Elasticsearch是全文索引，使用的是倒排索引。如果有Type的概念就与全文索引相违背了。如：
 
 正排（正向）索引
 
@@ -740,7 +740,7 @@ PUT http://localhost:9200/new_shopping/_search
 
 ### 集群环境搭建
 
-单台ElasticSearch服务器对外提供服务，往往都会有最大的负载能力，超过这个阈值，服务器性能就会大打折扣甚至不可用，所以生产环境中，一般都是以集群环境运行ElasticSearch。
+单台Elasticsearch服务器对外提供服务，往往都会有最大的负载能力，超过这个阈值，服务器性能就会大打折扣甚至不可用，所以生产环境中，一般都是以集群环境运行Elasticsearch。
 
 除了负载能力，单机服务器也存在其他问题：
 
@@ -752,7 +752,7 @@ PUT http://localhost:9200/new_shopping/_search
 
 配置服务器集群时，集群中节点数量没有限制，大于等于两个节点就可以看作是集群。一般从高性能及高可用考虑的话，集群节点数都是3个以上。
 
-集群Cluster：一个ElasticSearch集群有一个唯一标识，默认`elasticsearch`。
+集群Cluster：一个Elasticsearch集群有一个唯一标识，默认`elasticsearch`。
 
 节点Node：一个节点就是集群中的一个服务器，作为集群的一部分，它存储数据，且参与 集群的索引和搜索功能。节点也有一个唯一标识。
 
@@ -879,7 +879,7 @@ tar -zxvf elasticsearch-7.8.0-linux-x86_64.tar.gz
 
 2. 创建用户
 
-因为安全问题，ElasticSearch不允许root用户直接运行，所以需要创建用户
+因为安全问题，Elasticsearch不允许root用户直接运行，所以需要创建用户
 
 ```shell script
 useradd es
@@ -972,11 +972,11 @@ bin/elasticsearch -d
 
 一个索引就是多个文档的集合。能搜索的数据必须索引，这样的好处是可以提高查询速度。
 
-ElasticSearch索引的精髓：一切设计都是为了提高搜索的性能。
+Elasticsearch索引的精髓：一切设计都是为了提高搜索的性能。
 
 #### 类型（Type ）
 
-ElasticSearch 7.X版本中默认不再支持自定义索引类型，默认类型为`_doc`。
+Elasticsearch 7.X版本中默认不再支持自定义索引类型，默认类型为`_doc`。
 
 #### 文档（Document）
 
@@ -1008,7 +1008,7 @@ mapping是处理数据的方式和规则方面做一些限制。如某个字段�
 
 #### 副本（Replicas）
 
-ElasticSearch中的副本机制简单可以理解为主从复制。允许对数据进行拷贝。分片的副本。类比为Kafka的partition和replication。
+Elasticsearch中的副本机制简单可以理解为主从复制。允许对数据进行拷贝。分片的副本。类比为Kafka的partition和replication。
 
 在分片/节点故障的情况下，提供高可用。且副本一般不与master分片置于同一节点上。
 
@@ -1020,7 +1020,7 @@ ElasticSearch中的副本机制简单可以理解为主从复制。允许对数�
 
 将分片分配给节点的过程，包括分配主分片或副本。如果是副本，还包含从主分片复制数据的过程。这个过程是由master节点完成的。
 
-### ElasticSearch架构
+### Elasticsearch架构
 
 ![](https://github.com/Doing-code/guide/blob/main/image/ElasticSearch架构.png)
 
@@ -1186,7 +1186,7 @@ Tom 1001
 
 答案是通过增加新的补充索引来反映变更，而不是直接重写整个倒排索引。每一个倒排索引都会被轮流查询到，最后再对结果进行合并。
 
-ElasticSearch是基于Lucene，Lucene引入了按段搜索的概念。即每一个段本身都是一个倒排索引。索引在Lucene中除了表示所有段的集合外，还增加了提交点的概念，一个列出了所有已知段的文件。
+Elasticsearch是基于Lucene，Lucene引入了按段搜索的概念。即每一个段本身都是一个倒排索引。索引在Lucene中除了表示所有段的集合外，还增加了提交点的概念，一个列出了所有已知段的文件。
 
 按段搜索会以如下流程执行：
 
@@ -1712,7 +1712,9 @@ Kibana
 
 Trie的核心思想是空间换时间，利用字符串的公共前缀来降低查询时间的开销以达到提高效率的目的。
 
-![](https://bkimg.cdn.bcebos.com/pic/8cb1cb1349540923dd5444ffe40ec609b3de9d82e3ae?x-bce-process=image/watermark,image_d2F0ZXIvYmFpa2U4MA==,g_7,xp_5,yp_5/format,f_auto)
+![](https://github.com/Doing-code/guide/blob/main/image/es_Trie树结构.jpg)
+
+> 图片来自https://bkimg.cdn.bcebos.com/pic/8cb1cb1349540923dd5444ffe40ec609b3de9d82e3ae
 
 它有3个基本性质：
 
