@@ -1252,11 +1252,11 @@ PUT /users/_settings
 
 #### 文档刷写
 
-> MySQL是先写内存，再写redo log buffer，再刷盘到redo log file。（存疑：MySQL先写入日志，再写入内存）
+> // MySQL是先写内存（Buffer pool），再写redo log buffer，再刷盘到redo log file。（存疑：MySQL先写入日志，再写入内存）
 >
-> Write Ahead Log策略，MySQL先写redo log，再修改内存数据页。
+> Write Ahead Log策略，MySQL 是先写redo log（先写内存（Buffer pool），再写redo log buffer，再刷盘到redo log file。），再修改内存数据页。
 >
-> Redis AOP 刷盘流程
+> Redis AOP 刷盘流程：默认的，写命令执行完先放入AOF缓冲区，然后每隔1秒将缓冲区数据写到AOF文件
 >
 > ES是先写入内存，在写入日志
 
@@ -1284,9 +1284,125 @@ translog提供数据还没有被刷到磁盘前的事务持久化。当es启动�
 
 段合并的时候会将那些旧的已删除文档从文件系统中清除。被删除的文档（或被更新文档的旧版本）不会被拷贝到新的大段中。
 
+当索引的时候，刷新（refresh）操作会创建新的段并将段打开以供搜索使用。
+
+合并段时会选择一小部分大小相似的段，并且在后台将它们合并到更大的段中。这并不会中断索引和搜索。
+
+一旦合并结束，老的段被删除。
+
 ### 文档分析
 
+分析流程：
+
+1. 将一块文本分成适合于倒排索引的独立的词条。
+
+2. 将这些词条统一化为标准格式以提高它们的"可搜索性"。
+
+而分析器就是用来处理分析流程的（一个分析器就是在一个包里面组合了三种函数的一个包装器，三种函数按照顺序被执行）：
+
+1. 字符过滤器：首先，字符串按顺序通过每个 字符过滤器 。他们的任务是在分词前整理字符串。一个字符过滤器可以用来去掉 HTML，或者将 & 转化成 and。
+
+2. 分词器：其次，字符串被分词器分为单个的词条。一个简单的分词器遇到空格和标点的时候，可能会将文本拆分成词条。
+
+3. token 过滤器：最后，词条按顺序通过每个 token 过滤器 。这个过程可能会改变词条（例如，小写化Quick ），删除词条（例如， 像 a， and， the 等无用词），或者增加词条（例如，像jump和leap这种同义词）。
+
+可以使用Elasticsearch内置的分析器，也可以使用插件IK分词器（中文分词器）。并且能够扩展词汇，在某些场景下需要将你认为的词语看作整体，则可以进行扩展词汇。
+
+也可以自定义分析器：
+
+```text
+# 创建索引
+#PUT http://localhost:9200/my_index
+
+{
+    "settings": {
+        "analysis": {
+            "char_filter": {
+                "&_to_and": {
+                    "type": "mapping", 
+                    "mappings": [
+                        "&=> and "
+                    ]
+                }
+            }, 
+            "filter": {
+                "my_stopwords": {
+                    "type": "stop", 
+                    "stopwords": [
+                        "the", 
+                        "a"
+                    ]
+                }
+            }, 
+            "analyzer": {
+                "my_analyzer": {
+                    "type": "custom", 
+                    "char_filter": [
+                        "html_strip", 
+                        "&_to_and"
+                    ], 
+                    "tokenizer": "standard", 
+                    "filter": [
+                        "lowercase", 
+                        "my_stopwords"
+                    ]
+                }
+            }
+        }
+    }
+}
+
+# 测试自定义分析器
+# GET http://127.0.0.1:9200/my_index/_analyze
+{
+    "text":"The quick & brown fox",
+    "analyzer": "my_analyzer"
+}
+
+# 响应
+{
+    "tokens": [
+        {
+            "token": "quick",
+            "start_offset": 4,
+            "end_offset": 9,
+            "type": "<ALPHANUM>",
+            "position": 1
+        },
+        {
+            "token": "and",
+            "start_offset": 10,
+            "end_offset": 11,
+            "type": "<ALPHANUM>",
+            "position": 2
+        },
+        {
+            "token": "brown",
+            "start_offset": 12,
+            "end_offset": 17,
+            "type": "<ALPHANUM>",
+            "position": 3
+        },
+        {
+            "token": "fox",
+            "start_offset": 18,
+            "end_offset": 21,
+            "type": "<ALPHANUM>",
+            "position": 4
+        }
+    ]
+}
+```
+
 ### 文档控制
+
+es采用乐观锁（CAS）解决并发问题，更新失败则重试更新、使用新数据、将失败原因反馈给用户等。
+
+而GET和DELETE请求时，每个文档都有一个递增的版本号（_version），当文档被修改时版本号递增。Elasticsearch使用这个version号来确保变更以正确顺序得到执行。如果旧版本的文档在新版本之后到达，它可以被简单的忽略。
+
+我们可以利用version号来确保应用中相互冲突的变更不会导致数据丢失。我们通过指定想要修改文档的version号来达到这个目的。如果该版本不是当前版本号，我们的请求将会失败。
+
+在es新版本中，需要在请求信息张添加`if_seq_no=0&if_primary_term=0`参数，用于版本号修改。
 
 ### 文档展示&Kibana
 
