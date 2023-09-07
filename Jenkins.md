@@ -162,6 +162,10 @@ Jenkins是一款开源的持续集成（Continuous Integration）工具，具有
 
 ![](https://github.com/Doing-code/guide/blob/main/image/jenkins_持续集成的流程.png)
 
+### 持续集成环境搭建
+
+> https://www.bilibili.com/video/BV1kJ411p7mV?p=10
+
 ## Jenkins构建Maven项目
 
 ## Jenkins+Docker+SpringCloud微服务持续集成
@@ -170,4 +174,60 @@ Jenkins是一款开源的持续集成（Continuous Integration）工具，具有
 
 ## 附录
 
-> Jekins权限管理：https://blog.csdn.net/qq_40846862/article/details/131992127
+> Jenkins权限管理：https://blog.csdn.net/qq_40846862/article/details/131992127
+>
+> Jenkins部署：https://blog.csdn.net/qq_40782372/article/details/128841555
+
+### 执行jar包脚本
+
+这部分可以在学习Shell脚本后进行优化。
+
+- Jenkins和SpringBoot项目部署在同一台服务器时：
+
+```shell script
+#!/bin/bash
+# 找到Springboot项目对应的进程id
+pid=`ps -ef | grep test-jenkins.jar | grep -v grep | awk '{print $2}'`
+
+# 如果该项目已经在服务器上启动则kill掉
+echo "旧应用进程id：$pid"
+if [ -n "$pid" ]
+then
+kill -9 $pid
+fi
+echo "授权"
+
+# 让root用户对jar包持有读，写，执行的权限
+chmod 777 /var/lib/jenkins/workspace/test_2/target/
+echo "执行"
+
+# jenkins默认会将新打包好的jar包放到/root/.jenkins/workspace/目录下，进入到该目录
+cd /var/lib/jenkins/workspace/test_2/target/
+
+# 后台方式启动jar包
+nohup java -jar test-jenkins.jar &>jenkinslog.log &
+echo "启动成功"
+```
+
+- Jenkins和SpringBoot项目部署不在同一台服务器时：
+
+```shell script
+#!/bin/bash
+# 找到Springboot项目对应的进程id
+pid=`ps -ef | grep test-jenkins.jar | grep -v grep | awk '{print $2}'`
+# 如果该项目已经在服务器上启动则kill掉
+echo "旧应用进程id：$pid"
+if [ -n "$pid" ]
+then
+kill -9 $pid
+fi
+echo "授权"
+# 让root用户对jar包持有读，写，执行的权限
+chmod 777 /usr/local/data/test-jenkins.jar
+echo "执行"
+# jenkins默认会将新打包好的jar包放到/root/.jenkins/workspace/目录下，进入到该目录
+cd /usr/local/data/
+# 后台方式启动jar包
+nohup java -jar test-jenkins.jar &>jenkinslog.log &
+echo "启动成功"
+```
