@@ -1268,7 +1268,7 @@ PUT /users/_settings
 
 > // MySQL是先写内存（Buffer pool），再写redo log buffer，再刷盘到redo log file。（存疑：MySQL先写入日志，再写入内存）
 >
-> Write Ahead Log策略，MySQL 是先写redo log（先写内存（Buffer pool），再写redo log buffer，再刷盘到redo log file。），再修改内存数据页。
+> Write Ahead Log策略，MySQL 是先写redo log（由Buffer pool负责写入redo log buffer，再刷盘到redo log file），再修改内存数据页。
 >
 > Redis AOP 刷盘流程：默认的，写命令执行完先放入AOF缓冲区，然后每隔1秒将缓冲区数据写到AOF文件
 >
