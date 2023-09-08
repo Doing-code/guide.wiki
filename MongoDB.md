@@ -8,6 +8,12 @@
 
 - 掌握MongoDB的索引类型、索引管理、执行计划。
 
+- MongoDB的副本集：故障转移、选举规则。
+
+- MongoDB的分片集群：分片策略、故障转移。
+
+- MongoDB的安全认证。
+
 ## MongoDB概念
 
 ### 业务场景
@@ -1019,6 +1025,440 @@ db.comment.find({userid:"1003"}).explain();
 
 ## 集群
 
+### 副本集
+
+#### 概述
+
+MongoDB中的副本集（Replica Set）是一组维护相同数据集的mongod服务。副本集可提供冗余和高可用性。
+
+也可以说，副本集类似于有自动故障恢复功能的主从集群。通俗的讲就是用多台机器进行同一数据的异步同步，从而使多台机器拥有同一数据的多个副本，并且当主库故障时在不需要用户干预的情况下自动切换其他备份服务器做主库。而且还可以利用副本服务器做只读服务器，实现读写分离，提高负载。
+
+- 冗余和数据可用性
+
+复制提供冗余并提高数据可用性。 通过在不同数据库服务器上提供多个数据副本，复制可提供一定级别的容错功能，以防止丢失单个数据库服务器。
+
+在某些情况下，复制可以提高读性能，因为客户端可以将读取操作发送到不同的服务上，在不同数据中心维护数据副本可以增加分布式应用程序的数据位置和可用性。还可以为专用目的维护其他副本，例如灾难恢复，报告或备份。
+
+- MongoDB中的复制
+
+副本集是一组维护相同数据集的mongod实例。副本集包含多个数据承载节点和可选的一个仲裁节点。在承载数据的节点中，一个且仅一个成员被视为主节点，而其他节点被视为次要（从）节点。
+
+主节点接收所有写操作。副本集只能有一个主要能够确认具有{w：“most”}写入关注的写入; 虽然在某些情况下，另一个mongod实例可能暂时认为自己也是主要的。主要记录其操作日志中的数据集的所有更改，即oplog。
+
+辅助(副本)节点复制主节点的oplog并将操作应用于其数据集，以使辅助节点的数据集反映主节点的数据集。如果主节点故障，则符合条件的从节点将进行选举以选出新的主节点对外提供服务。
+
+- 主从复制和副本集区别
+
+主从集群和副本集最大的区别就是副本集没有固定的“主节点”；整个集群会选出一个“主节点”，当其挂掉后，又在剩下的从节点中选中其他节点为“主节点”，副本集总有一个活跃点(主、primary)和一个或多个备份节点(从、secondary)。
+
+MongoDB的副本集可以理解为Redis的主从同步+哨兵机制。
+
+#### 副本集的角色
+
+副本集有两种节点类型和三种节点角色。
+
+两种类型：
+
+- 主节点（Primary）类型：数据操作的主要连接点，可读写。
+
+- 次要（辅助、从）节点（Secondaries）类型：数据冗余备份节点，可以读或选举。
+
+三种角色：
+
+- 主要成员（Primary）：主要接收所有写操作。就是主节点。
+
+- 副本成员（Replicate）：从主节点通过复制操作以维护相同的数据集，即备份数据，不可写操作，但可以读操作（需要配置）。是默认的一种从节点类型。
+
+- 仲裁者（Arbiter）：不保留任何数据的副本，只具有投票选举作用。当然也可以将仲裁服务器维护为副本集的一部分，即副本成员同时也可以是仲裁者。也是一种从节点类型。
+
+关于仲裁者角色的额外说明：
+
+可以将额外的mongod实例添加到副本集作为仲裁者。仲裁者不维护数据集。仲裁者的目的是通过响应其他副本集成员的心跳和选举请求来维护副本集中的仲裁。因为它们不存储数据集，所以仲裁器可以是提供副本集仲裁功能的好方法，其资源成本比具有数据集的全功能副本集成员更便宜。
+
+如果您的副本集具有偶数个成员，请添加仲裁者以获得主要选举中的“大多数”投票。仲裁者不需要专用硬件。仲裁者将永远是仲裁者，而主节点可能会退出并成为从节点，而从节点可能成为选举期间的主节点。
+
+如果你的副本+主节点的个数是偶数，建议加一个仲裁者，形成奇数，容易满足大多数的投票。
+
+如果你的副本+主节点的个数是奇数，可以不加仲裁者。
+
+#### 搭建副本集
+
+> 环境搭建
+>
+> https://github.com/Doing-code/guide/blob/main/doc/mongodb_base.pdf
+>
+> https://github.com/Doing-code/guide/blob/main/doc/mongodb_advance.pdf
+
+##### 主节点
+
+建立存放数据和日志的目录：
+
+```shell script
+mkdir -p /mongodb/replica_sets/myrs_27017/log \ & mkdir -p /mongodb/replica_sets/myrs_27017/data/db
+```
+
+创建配置文件：
+
+```shell script
+vim /mongodb/replica_sets/myrs_27017/mongod.conf
+
+systemLog:
+  #MongoDB发送所有日志输出的目标指定为文件
+  destination: file
+  #mongod或mongos应向其发送所有诊断日志记录信息的日志文件的路径
+  path: "/mongodb/replica_sets/myrs_27017/log/mongod.log"
+  #当mongos或mongod实例重新启动时，mongos或mongod会将新条目附加到现有日志文件的末尾。
+  logAppend: true
+storage:
+  #mongod实例存储其数据的目录。storage.dbPath设置仅适用于mongod。
+  dbPath: "/mongodb/replica_sets/myrs_27017/data/db"
+  journal:
+    #启用或禁用持久性日志以确保数据文件保持有效和可恢复。
+    enabled: true
+processManagement:
+  #启用在后台运行mongos或mongod进程的守护进程模式。
+  fork: true
+  #指定用于保存mongos或mongod进程的进程ID的文件位置，其中mongos或mongod将写入其PID
+  pidFilePath: "/mongodb/replica_sets/myrs_27017/log/mongod.pid"
+net:
+  #服务实例绑定所有IP，有副作用，副本集初始化的时候，节点名字会自动设置为本地域名，而不是ip
+  #bindIpAll: true
+  #服务实例绑定的IP
+  bindIp: localhost,192.168.44.140
+  #bindIp
+  #绑定的端口
+  port: 27017
+replication:
+  #副本集的名称
+  replSetName: myrs
+```
+
+启动节点服务：
+
+```shell script
+/usr/local/mongodb/bin/mongod -f /mongodb/replica_sets/myrs_27017/mongod.conf
+```
+
+##### 副本节点
+
+建立存放数据和日志的目录：
+
+```shell script
+mkdir -p /mongodb/replica_sets/myrs_27018/log \ & mkdir -p /mongodb/replica_sets/myrs_27018/data/db
+```
+
+创建配置文件：
+
+```shell script
+vim /mongodb/replica_sets/myrs_27018/mongod.conf
+
+systemLog:
+  #MongoDB发送所有日志输出的目标指定为文件
+  destination: file
+  #mongod或mongos应向其发送所有诊断日志记录信息的日志文件的路径
+  path: "/mongodb/replica_sets/myrs_27018/log/mongod.log"
+  #当mongos或mongod实例重新启动时，mongos或mongod会将新条目附加到现有日志文件的末尾。
+  logAppend: true
+storage:
+  #mongod实例存储其数据的目录。storage.dbPath设置仅适用于mongod。
+  dbPath: "/mongodb/replica_sets/myrs_27018/data/db"
+  journal:
+    #启用或禁用持久性日志以确保数据文件保持有效和可恢复。
+    enabled: true
+processManagement:
+  #启用在后台运行mongos或mongod进程的守护进程模式。
+  fork: true
+  #指定用于保存mongos或mongod进程的进程ID的文件位置，其中mongos或mongod将写入其PID
+  pidFilePath: "/mongodb/replica_sets/myrs_27018/log/mongod.pid"
+net:
+  #服务实例绑定所有IP，有副作用，副本集初始化的时候，节点名字会自动设置为本地域名，而不是ip
+  #bindIpAll: true
+  #服务实例绑定的IP
+  bindIp: localhost,192.168.44.140
+  #bindIp
+  #绑定的端口
+  port: 27018
+replication:
+  #副本集的名称
+  replSetName: myrs
+```
+
+启动节点服务：
+
+```shell script
+/usr/local/mongodb/bin/mongod -f /mongodb/replica_sets/myrs_27018/mongod.conf
+```
+
+##### 仲裁节点
+
+建立存放数据和日志的目录：
+
+```shell script
+mkdir -p /mongodb/replica_sets/myrs_27019/log \ & mkdir -p /mongodb/replica_sets/myrs_27019/data/db
+```
+
+创建配置文件：
+
+```shell script
+vim /mongodb/replica_sets/myrs_27019/mongod.conf
+
+systemLog:
+  #MongoDB发送所有日志输出的目标指定为文件
+  destination: file
+  #mongod或mongos应向其发送所有诊断日志记录信息的日志文件的路径
+  path: "/mongodb/replica_sets/myrs_27019/log/mongod.log"
+  #当mongos或mongod实例重新启动时，mongos或mongod会将新条目附加到现有日志文件的末尾。
+  logAppend: true
+storage:
+  #mongod实例存储其数据的目录。storage.dbPath设置仅适用于mongod。
+  dbPath: "/mongodb/replica_sets/myrs_27019/data/db"
+  journal:
+    #启用或禁用持久性日志以确保数据文件保持有效和可恢复。
+    enabled: true
+processManagement:
+  #启用在后台运行mongos或mongod进程的守护进程模式。
+  fork: true
+  #指定用于保存mongos或mongod进程的进程ID的文件位置，其中mongos或mongod将写入其PID
+  pidFilePath: "/mongodb/replica_sets/myrs_27019/log/mongod.pid"
+net:
+  #服务实例绑定所有IP，有副作用，副本集初始化的时候，节点名字会自动设置为本地域名，而不是ip
+  #bindIpAll: true
+  #服务实例绑定的IP
+  bindIp: localhost,192.168.44.140
+  #bindIp
+  #绑定的端口
+  port: 27019
+replication:
+  #副本集的名称
+  replSetName: myrs
+```
+
+启动节点服务：
+
+```shell script
+/usr/local/mongodb/bin/mongod -f /mongodb/replica_sets/myrs_27019/mongod.conf
+```
+
+##### 配置副本集和主节点
+
+集群环境搭建完成后，开始初始化以及配置主从节点。
+
+1. 客户端连接任一节点（当作主节点）：
+
+```shell script
+/usr/local/mongodb/bin/mongo --host=192.168.44.140 --port=27017
+```
+
+2. 初始化的副本集（主节点执行）：
+
+```shell script
+# 使用默认的配置来初始化副本集
+rs.initiate()
+```
+
+“ok”的值为1，说明创建成功。稍等片刻，回车，变成主节点。
+
+3. 执行副本集中当前节点的默认节点配置（主节点执行）：
+
+```shell script
+rs.conf()
+```
+
+此时，在主节点上就可以执行读写操作了。
+
+4. 添加副本节点（主节点执行）：
+
+```shell script
+rs.add("192.168.44.140:27018")
+```
+
+"ok" : 1 ：说明添加成功。
+
+5. 添加仲裁从节点（主节点执行）：
+
+```shell script
+rs.addArb("192.168.44.140:27019")
+```
+
+"ok" : 1 ：说明添加成功。
+
+6. 查看副本集状态：
+
+```shell script
+rs.status()
+
+{
+	"set" : "myrs",
+	"date" : ISODate("2023-09-08T12:22:19.189Z"),
+	"myState" : 1,
+	"term" : NumberLong(1),
+	"syncingTo" : "",
+	"syncSourceHost" : "",
+	"syncSourceId" : -1,
+	"heartbeatIntervalMillis" : NumberLong(2000),
+	"optimes" : {
+		"lastCommittedOpTime" : {
+			"ts" : Timestamp(1694175732, 2),
+			"t" : NumberLong(1)
+		},
+		"readConcernMajorityOpTime" : {
+			"ts" : Timestamp(1694175732, 2),
+			"t" : NumberLong(1)
+		},
+		"appliedOpTime" : {
+			"ts" : Timestamp(1694175732, 2),
+			"t" : NumberLong(1)
+		},
+		"durableOpTime" : {
+			"ts" : Timestamp(1694175732, 2),
+			"t" : NumberLong(1)
+		}
+	},
+	"lastStableCheckpointTimestamp" : Timestamp(1694175732, 1),
+	"members" : [
+		{
+			"_id" : 0,
+			"name" : "192.168.44.140:27017",
+			"health" : 1,
+			"state" : 1,
+			"stateStr" : "PRIMARY",
+			"uptime" : 382,
+			"optime" : {
+				"ts" : Timestamp(1694175732, 2),
+				"t" : NumberLong(1)
+			},
+			"optimeDate" : ISODate("2023-09-08T12:22:12Z"),
+			"syncingTo" : "",
+			"syncSourceHost" : "",
+			"syncSourceId" : -1,
+			"infoMessage" : "",
+			"electionTime" : Timestamp(1694175610, 1),
+			"electionDate" : ISODate("2023-09-08T12:20:10Z"),
+			"configVersion" : 3,
+			"self" : true,
+			"lastHeartbeatMessage" : ""
+		},
+		{
+			"_id" : 1,
+			"name" : "192.168.44.140:27018",
+			"health" : 1,
+			"state" : 2,
+			"stateStr" : "SECONDARY",
+			"uptime" : 30,
+			"optime" : {
+				"ts" : Timestamp(1694175732, 2),
+				"t" : NumberLong(1)
+			},
+			"optimeDurable" : {
+				"ts" : Timestamp(1694175732, 2),
+				"t" : NumberLong(1)
+			},
+			"optimeDate" : ISODate("2023-09-08T12:22:12Z"),
+			"optimeDurableDate" : ISODate("2023-09-08T12:22:12Z"),
+			"lastHeartbeat" : ISODate("2023-09-08T12:22:18.514Z"),
+			"lastHeartbeatRecv" : ISODate("2023-09-08T12:22:18.693Z"),
+			"pingMs" : NumberLong(0),
+			"lastHeartbeatMessage" : "",
+			"syncingTo" : "",
+			"syncSourceHost" : "",
+			"syncSourceId" : -1,
+			"infoMessage" : "",
+			"configVersion" : 3
+		},
+		{
+			"_id" : 2,
+			"name" : "192.168.44.140:27019",
+			"health" : 1,
+			"state" : 7,
+			"stateStr" : "ARBITER",
+			"uptime" : 6,
+			"lastHeartbeat" : ISODate("2023-09-08T12:22:18.514Z"),
+			"lastHeartbeatRecv" : ISODate("2023-09-08T12:22:18.686Z"),
+			"pingMs" : NumberLong(0),
+			"lastHeartbeatMessage" : "",
+			"syncingTo" : "",
+			"syncSourceHost" : "",
+			"syncSourceId" : -1,
+			"infoMessage" : "",
+			"configVersion" : 3
+		}
+	],
+	"ok" : 1,
+	"operationTime" : Timestamp(1694175732, 2),
+	"$clusterTime" : {
+		"clusterTime" : Timestamp(1694175732, 2),
+		"signature" : {
+			"hash" : BinData(0,"AAAAAAAAAAAAAAAAAAAAAAAAAAA="),
+			"keyId" : NumberLong(0)
+		}
+	}
+}
+```
+
+7. 副本节点本身设置为从节点（从节点执行）：
+
+```shell script
+rs.slaveOk()
+```
+
+至此已实现读写分离，从节点可读不可写。仲裁者节点，不存放任何业务数据，只存放副本集配置等数据。
+
+#### 主节点的选举规则
+
+MongoDB在副本集中，会自动进行主节点的选举，而主节点选举的触发条件为：
+
+1. 主节点故障。
+
+2. 主节点网络不可达（默认心跳为10s）
+
+3. 人工干预（rs.stepDown(600)）
+
+选举规则是根据票数来决定谁获胜:
+
+- 得票数最高，且超过半数副本节点投票支持的节点获胜。
+
+  - 当复制集内存活成员数量不足大多数时（副本节点/2 + 1），整个复制集将无法选举出Primary，复制集将无法提供写服务，处于只读状态。
+  
+- 如果票数相同，且都超过半数副本节点投票支持，则数据更新的节点获胜。数据的完整程度通过oplog（操作日志）来对比。
+
+在投票时，优先级（priority）参数影响重大。可以通过设置优先级（priority）来设置额外票数。优先级即权重，取值为0-1000。相当于可额外增加0-1000的票数。
+
+优先级的值越大，就越可能获得多数成员的投票（votes）数。指定较高的值可使成员更有资格成为主要成员，更低的值可使成员更不符合条件。默认优先级是1。仲裁节点的优先级必须是0，不具备选举权，但具有投票权。
+
+##### 故障测试
+
+- 副本节点故障测试：
+
+关闭27018副本节点，此时主节点和仲裁节点对27018的心跳失败。但是主节点还在，因此没有触发投票选举。
+
+如果此时在主节点上执行写操作，稍后从节点故障恢复，主节点写入的数据会自动同步给从节点。
+
+- 主节点故障测试：
+
+关闭27017节点，从节点和仲裁节点对27017的心跳失败，当失败超过10秒，此时因为没有主节点了，会自动发起投票。
+
+而副本节点只有27018，因此，候选人只有一个就是27018，开始投票。27019向27018投了一票，27018本身自带一票，因此共两票，超过了“大多数”，27019是仲裁节点，没有选举权，27018不向其投票，其票数是0。
+
+最终结果，27018成为主节点。具备读写功能。
+
+再启动27017节点，发现27017变成了从节点，27018仍保持主节点。登录27017节点，发现是从节点了，数据自动从27018同步。从而实现了高可用。
+
+- 仲裁节点和主节点故障：
+
+先关掉仲裁节点27019，再关掉的主节点27018。27017仍然是从节点，副本集中没有主节点了，导致此时副本集是只读状态，无法写入。
+
+为啥不选举了？因为27017的票数，没有获得大多数，即没有大于等于2，它只有默认的一票（优先级是1）如果要触发选举，随便加入一个成员即可。
+
+如果只加入27019仲裁节点成员，则主节点一定是27017，因为没得选了，仲裁节点不参与选举，但参与投票。
+
+如果只加入27018节点，会发起选举。因为27017和27018都是两票，则按照谁数据新，谁当主节点。
+
+- 仲裁节点和从节点故障：
+
+先关掉仲裁节点27019，关掉副本节点27018，10秒后，27017主节点自动降级为副本节点。（服务降级）副本集不可写数据了，已经故障了。
+
+### 分片
+
 ## 附录
 
 ### 常用命令
@@ -1097,3 +1537,35 @@ db.comment.update({userid:"1002"},{$set:{nickname:"凯撒大帝"}},{multi:true})
 
 db.comment.update({_id:"3"},{$inc:{likenum:NumberInt(-1)}})
 ```
+
+### MongoDB客户端连接语法
+
+```text
+mongodb://[username:password@]host1[:port1][,host2[:port2],...[,hostN[:portN]]][/[database][?options]]
+```
+
+- mongodb:// 这是固定的格式，必须要指定。
+
+- username:password@ 可选项，如果设置，在连接数据库服务器之后，驱动都会尝试登陆这个数据库。
+
+- host1 必须的指定至少一个host, host1 是这个URI唯一要填写的。它指定了要连接服务器的地址。如果要连接复制集，请指定多个主机地址。
+
+- portX 可选的指定端口，如果不填，默认为27017。
+
+- /database 如果指定username:password@，连接并验证登陆指定数据库。若不指定，默认打开test 数据库。
+
+- ?options 是连接选项。如果不使用/database，则前面需要加上/。所有连接选项都是键值对name=value，键值对之间通过&或;（分号）隔开。
+
+标准的连接格式包含了多个选项(options)，如下所示：
+
+| 选项 | 说明 |
+| --- | --- |
+| replicaSet=name | 验证replica set的名称。 Impliesconnect=replicaSet.|
+| slaveOk=true or false | true:在connect=direct模式下，驱动会连接第一台机器，即使这台服务器不是主。在connect=replicaSet模式下，驱动会发送所有的写请求到主并且把读取操作分布在其他从服务器。false: 在connect=direct模式下，驱动会自动找寻主服务器. 在connect=replicaSet 模式下，驱动仅仅连接主服务器，并且所有的读写命令都连接到主服务器。|
+| safe=true or false | true: 在执行更新操作之后，驱动都会发送getLastError命令来确保更新成功。(还要参考 wtimeoutMS).false: 在每次更新之后，驱动不会发送getLastError来确保更新成功。|
+| w=n|  驱动添加 { w : n } 到getLastError命令. 应用于safe=true。|
+| wtimeoutMS=ms | 驱动添加 { wtimeout : ms } 到 getlasterror 命令. 应用于 safe=true.|
+| fsync=true or false | true: 驱动添加 { fsync : true } 到 getlasterror 命令.应用于safe=true.false: 驱动不会添加到getLastError命令中。|
+| journal=true or false | 如果设置为 true, 同步到 journal (在提交到数据库前写入到实体中).应用于 safe=true|
+| connectTimeoutMS=ms | 可以打开连接的时间。|
+| socketTimeoutMS=ms | 发送和接受sockets的时间。|
