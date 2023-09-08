@@ -1,5 +1,7 @@
 # Jenkins
 
+> https://github.com/Doing-code/guide/blob/main/doc/Jenkins持续集成从入门到精通.pdf
+
 ## 持续集成及Jenkins介绍
 
 ### 软件开发生命周期
