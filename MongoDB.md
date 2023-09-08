@@ -1,5 +1,7 @@
 # MongoDB
 
+> 官方文档：https://www.mongodb.com/docs/manual/
+
 - 理解MongoDB的业务场景，熟悉MongoDB的概念、特点、体系结构以及数据结构等。
 
 - 掌握MongoDB基本常用命令实现数据的CRUD。
@@ -740,13 +742,13 @@ MongoDB支持在文档的单个字段上创建用户定义的升序/降序索引
 
 对于单个字段索引和排序操作，索引键的排序顺序（即升序或降序）并不重要，因为MongoDB可以在任何方向上遍历索引。
 
-### 复合索引
+#### 复合索引
 
 MongoDB还支持多个字段的用户定义索引，即复合索引（Compound Index）。
 
 复合索引中列出的字段顺序具有重要意义。例如，如果复合索引由`{ userid: 1, score: -1 }`组成，则索引首先按userid正序排序，然后在每个userid的值内，按score倒序排序。
 
-### 其它索引
+#### 其它索引
 
 地理空间索引（Geospatial Index）、文本索引（Text Indexes）、哈希索引（Hashed Indexes）。
 
@@ -905,6 +907,115 @@ db.comment.dropIndexes()
 ```
 
 `_id` 的字段的索引是无法删除的，只能删除非 `_id` 字段的索引。
+
+### 索引的应用
+
+分析查询性能（Analyze Query Performance）通常使用执行计划（解释计划、Explain Plan）来查看查询的情况，如查询耗费的时间、是否基于索引查询等。
+
+想要直到建立的索引是否有效，效果如何，都需要通过执行计划查看。
+
+#### 执行计划
+
+- 语法：`db.collection.find(query,options).explain(options)`
+
+查看根据userid查询数据的情况（未使用索引）：
+
+```text
+db.comment.find({userid:"1003"}).explain();
+
+{
+	"explainVersion" : "1",
+	"queryPlanner" : {
+		"namespace" : "articledb.comment",
+		"indexFilterSet" : false,
+		"parsedQuery" : {
+			"userid" : {
+				"$eq" : "1003"
+			}
+		},
+		......
+		"winningPlan" : {
+			"stage" : "COLLSCAN",
+			"filter" : {
+				"userid" : {
+					"$eq" : "1003"
+				}
+			},
+			"direction" : "forward"
+		},
+		"rejectedPlans" : [ ]
+	},
+	"command" : {
+		......
+	},
+	"serverInfo" : {
+		"host" : "DESKTOP-QVKUQLK",
+		"port" : 27017,
+		"version" : "6.0.3",
+		"gitVersion" : "f803681c3ae19817d31958965850193de067c516"
+	},
+	"serverParameters" : {
+		......
+	},
+	"ok" : 1
+}
+```
+
+观察`queryPlanner.winningPlan.stage`的值，`"stage" : "COLLSCAN"`表示全集合扫描。
+
+查看根据userid查询数据的情况（使用索引）：
+
+```text
+db.comment.createIndex({userid:1})
+
+db.comment.find({userid:"1003"}).explain();
+
+{
+	"explainVersion" : "1",
+	"queryPlanner" : {
+		"namespace" : "articledb.comment",
+		"indexFilterSet" : false,
+		"parsedQuery" : {
+			"userid" : {
+				"$eq" : "1003"
+			}
+		},
+		......
+		"winningPlan" : {
+			"stage" : "FETCH",
+			"inputStage" : {
+				"stage" : "IXSCAN",
+				"keyPattern" : {
+					"userid" : 1
+				}
+                ......
+			}
+		},
+		"rejectedPlans" : [ ]
+	},
+	"command" : {
+		......
+	},
+	"serverInfo" : {
+		"host" : "DESKTOP-QVKUQLK",
+		"port" : 27017,
+		"version" : "6.0.3",
+		"gitVersion" : "f803681c3ae19817d31958965850193de067c516"
+	},
+	"serverParameters" : {
+		......
+	},
+	"ok" : 1
+}
+```
+
+查询字段建立索引后的执行计划，`"stage" : "IXSCAN"`，表示基于索引的扫描。
+
+#### 覆盖索引
+
+> 类比MySQL的覆盖索引，避免回表查询。
+
+当查询条件和查询的投影仅包含索引字段时，MongoDB直接从索引返回结果，而不扫描任何文档或将文档带入内存。这些覆盖的查询可以非常有效。
 
 ## 集群
 
