@@ -212,8 +212,8 @@ db.createCollection("mycollection")
 db.collection.insert(
     <document or array of documents>,
     {
-    writeConcern: <document>,
-    ordered: <boolean>
+        writeConcern: <document>,
+        ordered: <boolean>
     }
 )
 ```
@@ -244,4 +244,577 @@ db.mycollection.drop()
 
 ### 文档操作
 
+文档（document）的数据结构和 JSON 基本一样。所有存储在集合中的数据都是 BSON 格式。
+
+#### 文档新增
+
+##### 单文档插入
+
+- 语法：
+
+```text
+db.collection.insert(
+    <document or array of documents>,
+    {
+        writeConcern: <document>,
+        ordered: <boolean>
+    }
+)
+# 或者
+db.collection.save(
+    <document or array of documents>,
+    {
+        writeConcern: <document>,
+        ordered: <boolean>
+    }
+)
+```
+
+| 参数 | 类型 | 说明|
+| --------- | ---- | -----------|
+| document | document or array | 要插入到集合中的文档或文档数组。（(json格式）|
+| writeConcern | document Optional. | 一种表达书写问题的文件。省略以使用默认的写问题。性能和可靠性的级别|
+| ordered | boolean | 可选。如果为真，则按顺序插入数组中的文档，如果其中一个文档出现错误，MongoDB将返回而不处理数组中的其余文档。如果为假，则执行无序插入，如果其中一个文档出现错误，则继续处理数组中的主文档。在版本2.6+中默认为true|
+
+- 示例：向comment的集合(表)中插入一条测试数据。
+
+```text
+db.comment.insert({
+    "articleid":"100000",
+    "content":"今天天气真好，阳光明媚",
+    "userid":"1001",
+    "nickname":"Rose",
+    "createdatetime":new Date(),
+    "likenum":NumberInt(10),
+    "state":null
+})
+```
+
+- 注意事项：
+
+1. comment集合如果不存在，则会隐式创建。
+
+2. mongo中的数字，默认情况下是double类型，如果要存整型，必须使用函数NumberInt(num)，否则取出来就有问题了。
+
+3. 插入当前日期使用 new Date()。
+
+4. 插入的数据没有指定 _id ，会自动生成主键值。
+
+5. 如果某字段没值，可以赋值为null，或不写该字段。
+
+6. 文档中的键/值对是有序的。
+
+7. 文档中的值支持多种数据类型。
+
+8. MongoDB区分类型和大小写。
+
+9.  MongoDB的文档不能有重复的键。
+
+##### 批量插入
+
+- 语法：
+
+```text
+db.collection.insertMany(
+    [ <document 1> , <document 2>, ... ],
+    {
+        writeConcern: <document>,
+        ordered: <boolean>
+    }
+)
+```
+
+- 示例：批量插入多条测试数据。
+
+```text
+db.comment.insertMany([
+    {
+        "_id":"1",
+        "articleid":"100001",
+        "content":"我们不应该把清晨浪费在手机上，健康很重要，一杯温水幸福你我他。",
+        "userid":"1002",
+        "nickname":"相忘于江湖",
+        "createdatetime":new Date("2019-08-05T22:08:15.522Z"),
+        "likenum":NumberInt(1000),
+        "state":"1"
+    },
+    {
+        "_id":"2",
+        "articleid":"100001",
+        "content":"我夏天空腹喝凉开水，冬天喝温开水",
+        "userid":"1005",
+        "nickname":"伊人憔悴",
+        "createdatetime":new Date("2019-08-05T23:58:51.485Z"),
+        "likenum":NumberInt(888),
+        "state":"1"
+    },
+    {
+        "_id":"3",
+        "articleid":"100001",
+        "content":"我一直喝凉开水，冬天夏天都喝。",
+        "userid":"1004",
+        "nickname":"杰克船长",
+        "createdatetime":new Date("2019-08-06T01:05:06.321Z"),
+        "likenum":NumberInt(666),
+        "state":"1"
+    }
+]);
+```
+
+如果在插入时指定了 _id ，则主键就是该值。如果某条数据插入失败，将会终止插入，但已经插入成功的数据不会回滚掉。因为批量插入由于数据较多容易出现失败，因此，可以使用try catch进行异常捕捉处理。
+
+```text
+try {
+    db.comment.insertMany([
+        {
+            "_id":"1",
+            "articleid":"100001",
+            "content":"我们不应该把清晨浪费在手机上，健康很重要，一杯温水幸福你我他。",
+            "userid":"1002",
+            "nickname":"相忘于江湖",
+            "createdatetime":new Date("2019-08-05T22:08:15.522Z"),
+            "likenum":NumberInt(1000),
+            "state":"1"
+        },
+        {
+            "_id":"2",
+            "articleid":"100001",
+            "content":"我夏天空腹喝凉开水，冬天喝温开水",
+            "userid":"1005",
+            "nickname":"伊人憔悴",
+            "createdatetime":new Date("2019-08-05T23:58:51.485Z"),
+            "likenum":NumberInt(888),
+            "state":"1"
+        },
+        {
+            "_id":"3",
+            "articleid":"100001",
+            "content":"我一直喝凉开水，冬天夏天都喝。",
+            "userid":"1004",
+            "nickname":"杰克船长",
+            "createdatetime":new Date("2019-08-06T01:05:06.321Z"),
+            "likenum":NumberInt(666),
+            "state":"1"
+        }
+    ]);
+
+} catch(e) {
+    // 打印异常信息，插入失败后根据业务采取措施
+    print(e)
+}
+```
+
+#### 文档查询
+
+- 语法：
+
+```text
+db.collection.find(<query>, [projection])
+```
+
+| 参数 | 类型 | 说明|
+| --------- | ---- | -----------|
+| query | document | 可选。使用查询运算符指定选择筛选器。若要返回集合中的所有文档，请省略此参数或传递空文档( {} )。|
+| projection | document | 可选。指定要在与查询筛选器匹配的文档中返回的字段（投影）。若要返回匹配文档中的所有字段，请省略此参数。|
+
+##### select *
+
+查询comment文档的所有记录。使用命令`db.comment.find()`或者`db.comment.find({})`。
+
+执行查询文档命令后，会发现每条文档会有一个叫`_id`的字段，这个相当于我们原来关系数据库中表的主键，当你在插入文档记录时没有指定该字段，MongoDB会自动创建，其类型是ObjectID类型。
+
+如果在插入文档记录时指定该字段也可以，其类型可以是ObjectID类型，也可以是MongoDB支持的任意类型。如订单id、用户id等。
+
+##### 条件查询
+
+查询userid为1003的记录。
+
+```text
+db.comment.find({userid:'1003'})
+```
+
+如果只需要返回符合条件的第一条数据，可以使用findOne命令来实现，语法和find一样。
+
+```text
+db.comment.findOne({userid:'1003'})
+```
+
+##### 投影查询
+
+如果要查询结果返回部分字段，则需要使用投影查询（不显示所有字段，只显示指定的字段）。
+
+- 查询结果只显示`_id`、`userid`、`nickname`（默认`_id`会显示） :
+
+```text
+db.comment.find(
+    {userid:"1002"},
+    {userid:1,nickname:1}
+);
+```
+
+- 查询结果只显示`userid`、`nickname`，不显示`_id`：
+
+```text
+db.comment.find(
+    {userid:"1002"},
+    {userid:1,nickname:1,_id:0}
+);
+```
+
+- 查询所有数据，但只显`_id`、`userid`、`nickname`：
+
+```text
+db.comment.find(
+    {},
+    {userid:1,nickname:1}
+)
+```
+
+#### 文档更新
+
+- 语法：
+
+```text
+db.collection.update(
+    <query>,
+    <update>,
+    {
+        upsert: <boolean>,
+        multi: <boolean>,
+        writeConcern: <document>,
+        collation: <document>,
+        arrayFilters: [ <filterdocument1>, ... ],
+        hint: <document|string> // Available starting in MongoDB 4.2
+    }
+)
+```
+
+| 参数           | 类型                             | 说明                                                                                                                                    |
+| ------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| query        | document                       | 更新的选择条件。可以使用与find（）方法中相同的查询选择器，类似sql update查询内where后面的。。在3.0版中进行了更改：当使用upsert:true执行update（）时，如果查询使用点表示法在_id字段上指定条件，则MongoDB将拒绝插入新文档。 |
+| update       | document <br/>or<br/>pipeline | 要应用的修改。类比sql update的 set xxx=xxx                                                                                                      |
+| upsert       | boolean                        | 可选。如果设置为true，则在没有与查询条件匹配的文档时创建新文档。默认值为false，如果找不到匹配项，则不会插入新文档。                                                                        |
+| multi        | boolean                        | 可选。如果设置为true，则更新符合查询条件的多个文档。如果设置为false，则更新一个文档。默认值为false。                                                                             |
+| writeConcern | document                       | 可选。表示写问题的文档。抛出异常的级别。                                                                                                                  |
+| collation    | document                       |可选。<br/>指定要用于操作的校对规则。<br/>校对规则允许用户为字符串比较指定特定于语言的规则，例如字母大小写和重音标记的规则。<br/>校对规则选项具有以下语法：<br/>校对规则：{<br/>区域设置：，<br/>caseLevel:，<br/>caseFirst:，<br/>强度：，<br/>numericordering:，<br/>替代：，<br/>最大变量：，<br/>向后：<br/>}<br/>指定校对规则时，区域设置字段是必需的；所有其他校对规则字段都是可选的。有关字段的说明，请参阅校对规则文档。<br/>如果未指定校对规则，但集合具有默认校对规则（请参见db.createCollection（）），则该操作将使用为集合指定的校对规则。<br/>如果没有为集合或操作指定校对规则，MongoDB将使用以前版本中使用的简单二进制比较进行字符串比较。不能为一个操作指定多个校对规则。例如，不能为每个字段指定不同的校对规则，或者如果使用排序执行查找，则不能将一个校对规则用于查找，另一个校对规则用于排序。<br/>3.4版新增。|
+| arrayFilters | array                          | 可选。一个筛选文档数组，用于确定要为数组字段上的更新操作修改哪些数组元素。                                                                                                 |
+| hint         | Document<br/>or string        | 可选。指定用于支持查询谓词的索引的文档或字符串。                                                                                                              |
+
+但主要关注前四个参数即可。
+
+##### 局部修改
+
+修改`_id`为1的记录，将点赞量修改为1001。
+
+```text
+db.comment.updateOne({_id:"1"}, {$set: {likenum:NumberInt(1001)}});
+```
+
+##### 批量修改
+
+```text
+//默认只修改第一条数据
+db.comment.update({userid:"1002"},{$set:{nickname:"凯撒2"}})
+
+//修改所有符合条件的数据
+db.comment.update({userid:"1002"},{$set:{nickname:"凯撒大帝"}},{multi:true})
+```
+
+##### 列值自增长的修改
+
+如果想实现对某列值在原有值的基础上进行增加或减少，可以使用 $inc 运算符来实现。
+
+对3号数据的点赞数，每次递增1
+
+```text
+db.comment.update({_id:"3"},{$inc:{likenum:NumberInt(1)}})
+```
+
+递减则修改为负数即可。
+
+#### 文档删除
+
+- 语法：`db.collectionName.remove(条件)`
+
+- 示例：
+
+全部删除：
+
+```text
+db.comment.remove({})
+```
+
+删除_id=1的记录：
+
+```text
+db.comment.remove({_id:"1"})
+```
+
+### 文档复杂查询
+
+#### 统计查询
+
+- 语法：`db.collection.count(query, options)`
+
+| 参数 | 类型 | 说明|
+| --------- | ---- | -----------|
+| query | document | 查询选择条件。|
+| options | document | 可选。用于修改计数的额外选项。|
+
+- 示例：
+
+统计所有记录数：统计comment集合的所有的记录数。
+
+```text
+db.comment.count()
+```
+
+按条件统计记录数：统计userid为1003的记录条数。
+
+```text
+db.comment.count({userid:"1003"})
+```
+
+#### 分页查询
+
+可以使用limit()方法来读取指定数量的数据，使用skip()方法来跳过指定数量的数据。
+
+- 语法：`db.COLLECTION_NAME.find().limit(NUMBER).skip(NUMBER)`
+
+返回指定数量的记录。可以在find方法后调用limit来返回结果(TopN)，limit()默认值是20：
+
+```text
+db.comment.find().limit(3)
+```
+
+skip方法同样接受一个数字参数作为跳过的记录条数。（前N个不要）,默认值是0
+
+```text
+db.comment.find().skip(3)
+```
+
+分页需求：每页2条记录。
+
+```text
+//第一页
+db.comment.find().skip(0).limit(2)
+//第二页
+db.comment.find().skip(2).limit(2)
+//第三页
+db.comment.find().skip(4).limit(2)
+```
+
+#### 排序查询
+
+sort() 方法对数据进行排序，sort() 方法可以通过参数指定排序的字段，并使用 1 和 -1 来指定排序的方式，其中 1 为升序排列，而 -1 是用于降序排列。
+
+- 语法：`db.COLLECTION_NAME.find().sort({KEY:1})`
+
+对userid降序排列，并对访问量进行升序排列：
+
+```text
+db.comment.find().sort({userid:-1,likenum:1})
+```
+
+如果userid相同，则按likenum升序排序。
+
+当skip(), limit(), sort()三个放在一起执行的时候，执行的顺序是先 sort(), 然后是 skip()，最后是显示的 limit()，和命令编写顺序无关。
+
+#### 模糊查询
+
+MongoDB的模糊查询是通过正则表达式的方式实现的。正则表达式是js的语法，直接量的写法。
+
+- 语法：`db.collection.find({field:/正则表达式/})`
+
+- 示例：
+
+查询内容包含"开水"的所有文档：
+
+```text
+db.comment.find({content:/开水/})
+```
+
+查询内容中以"专家"开头的：
+
+```text
+db.comment.find({content:/^专家/})
+```
+
+#### 比较查询
+
+<, <=, >, >= 这个操作符也是很常用的，格式如下：
+
+```text
+db.集合名称.find({ "field" : { $gt: value }}) // 大于: field > value
+db.集合名称.find({ "field" : { $lt: value }}) // 小于: field < value
+db.集合名称.find({ "field" : { $gte: value }}) // 大于等于: field >= value
+db.集合名称.find({ "field" : { $lte: value }}) // 小于等于: field <= value
+db.集合名称.find({ "field" : { $ne: value }}) // 不等于: field != value
+```
+
+示例：查询评论点赞数量大于700，小于1000的记录。
+
+```text
+db.comment.find({likenum:{$gt:NumberInt(700),$lt: NumberInt(1000)}})
+```
+
+#### 包含查询
+
+包含使用`$in`操作符。不包含使用`$nin`操作符。
+
+示例：查询集合中userid字段包含1003或1004的文档。
+
+```text
+db.comment.find({userid:{$in:["1003","1004"]}})
+```
+
+示例：查询集合中userid字段不包含1003或1004的文档。
+
+```text
+db.comment.find({userid:{$nin:["1003","1004"]}})
+```
+
+#### 条件连接查询
+
+类比SQL中的and和or用法。使用`$and`操作符和`$or`操作符进行关联。
+
+- 语法：
+
+  - `$and:[ { },{ },{ } ]`
+  
+  - `$or:[ { },{ },{ } ]`
+
+示例：查询集合中likenum大于等于700 并且小于2000的文档：
+
+```text
+db.comment.find({$and:[{likenum:{$gte:NumberInt(700)}},{likenum:{$lt:NumberInt(2000)}}]})
+```
+
+示例：查询集合中userid为1003，或者点赞数小于1000的文档记录。
+
+```text
+db.comment.find({$or:[ {userid:"1003"} ,{likenum:{$lt:1000} }]})
+```
+
+### 常用命令小结
+
+```text
+选择切换数据库：use articledb
+插入数据：db.comment.insert({bson数据})
+查询所有数据：db.comment.find();
+条件查询数据：db.comment.find({条件})
+查询符合条件的第一条记录：db.comment.findOne({条件})
+查询符合条件的前几条记录：db.comment.find({条件}).limit(条数)
+查询符合条件的跳过的记录：db.comment.find({条件}).skip(条数)
+修改数据：db.comment.update({条件},{$set:{要修改部分的字段:数据})
+修改数据并自增某字段值：db.comment.update({条件},{$inc:{自增的字段:步进值}})
+删除数据：db.comment.remove({条件})
+统计查询：db.comment.count({条件})
+模糊查询：db.comment.find({字段名:/正则表达式/})
+条件比较运算：db.comment.find({字段名:{$gt:值}})
+包含查询：db.comment.find({字段名:{$in:[值1，值2]}})或db.comment.find({字段名:{$nin:[值1，值2]}})
+条件连接查询：db.comment.find({$and:[{条件1},{条件2}]})或db.comment.find({$or:[{条件1},{条件2}]})
+```
+
 ## 集群
+
+## 附录
+
+### 常用命令
+
+```text
+// 数据库操作
+
+use comment;
+
+show dbs;
+
+show databases;
+
+db.dropDatabase();
+
+// 集合操作
+
+db.createCollection("comment")
+
+show collections;
+
+show tables;
+
+db.comment.drop();
+
+// 文档操作
+
+db.comment.insert({
+    "articleid":"100000",
+    "content":"今天天气真好，阳光明媚",
+    "userid":"1001",
+    "nickname":"Rose",
+    "createdatetime":new Date(),
+    "likenum":NumberInt(10),
+    "state":null
+});
+
+try {
+    db.comment.insertMany([
+        {
+            "articleid":"100000",
+            "content":"今天天气真好，阳光明媚",
+            "userid":"1001",
+            "nickname":"Rose",
+            "createdatetime":new Date(),
+            "likenum":NumberInt(10),
+            "state":null
+        }    
+    ]);
+} catch(e) {
+    print(e)
+}
+
+db.comment.find({});
+
+db.comment.findOne({userid:'1002'});
+
+db.comment.find({userid:'1002'});
+
+db.comment.find({userid:"1002"},{userid:1,nickname:1,_id:0});
+
+db.comment.find({},{userid:1,nickname:1});
+
+db.comment.find(
+    {userid:"1002"},
+    {userid:1,nickname:1}
+);
+
+db.comment.update({_id:"1"}, {$set: {likenum:NumberInt(1001)}});
+
+//默认只修改第一条数据
+db.comment.update({userid:"1002"},{$set:{nickname:"凯撒2"}})
+
+//修改所有符合条件的数据
+db.comment.update({userid:"1002"},{$set:{nickname:"凯撒大帝"}},{multi:true})
+
+db.comment.update({_id:"3"},{$inc:{likenum:NumberInt(-1)}})
+
+// 文档复杂查询
+
+db.comment.count();
+
+db.comment.find().limit(1);
+
+db.comment.find().skip(3);
+
+db.comment.find().sort({userid:-1,likenum:1})
+
+db.comment.find({content:/开水/});
+
+db.comment.find({content:/^专家/});
+
+db.comment.find({likenum:{$gt:NumberInt(700),$lt: NumberInt(1000)}});
+
+db.comment.find({userid:{$nin:["1004","1005"]}});
+
+db.comment.find({$and:[{likenum:{$gte:NumberInt(700)}},{likenum:{$lt:NumberInt(2000)}}]})
+
+db.comment.find({$or:[ {userid:"1003"} ,{likenum:{$lt:1000} }]})
+```
