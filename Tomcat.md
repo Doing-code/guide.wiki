@@ -1,18 +1,208 @@
 # Tomcat
 
+## Tomcat
+
+### 常见的web服务器
+
+```textile
+1). webLogic：oracle公司，大型的JavaEE服务器，支持所有的JavaEE规范，收费的。
+2). webSphere：IBM公司，大型的JavaEE服务器，支持所有的JavaEE规范，收费的。
+3). JBOSS：JBOSS公司的，大型的JavaEE服务器，支持所有的JavaEE规范，收费的。
+4). Tomcat：Apache基金组织，中小型的JavaEE服务器，仅仅支持少量的JavaEE规范servlet/jsp。开源的，免费的。
+```
+
+### Tomcat架构
+
+#### HTTP工作原理
+
+HTTP协议是浏览器与服务器之间的数据传送协议。作为应用层协议，HTTP是基于TCP/IP协议来传递数据的（HTML文件、图片、查询结果等），HTTP协议不涉及数据包（Packet）传输，主要规定了客户端和服务器之间的通信格式。
+
+![](https://github.com/Doing-code/guide/tree/main/image/tomcat_http工作原理.png)
+
+1. 用户通过浏览器进行了一个操作，比如输入网址并回车，或者是点击链接，接着浏览器获取了这个事件。
+
+2. 浏览器向服务端发出TCP连接请求。
+
+3. 服务程序接受浏览器的连接请求，并经过TCP三次握手建立连接。
+
+4. 浏览器将请求数据打包成一个HTTP协议格式的数据包。
+
+5. 浏览器将该数据包推入网络，数据包经过网络传输，最终达到端服务程序。
+
+6. 服务端程序拿到这个数据包后，同样以HTTP协议格式解包，获取到客户端的意图。
+
+7. 得知客户端意图后进行处理，比如提供静态文件或者调用服务端程序获得动态结果。
+
+8. 服务器将响应结果（可能是HTML或者图片等）按照HTTP协议格式打包。
+
+9. 服务器将响应数据包推入网络，数据包经过网络传输最终达到到浏览器。
+
+10. 浏览器拿到数据包后，以HTTP协议的格式解包，然后解析数据，假设这里的数据是HTML。
+
+11. 浏览器将HTML文件展示在页面上。
+
+而Tomcat作为一个HTTP服务器，在这个过程中都做了些什么事情呢？
+
+- 主要是接受连接、解析请求数据、处理请求和发送响应这几个步骤。
+
+#### Tomcat架构
+
+##### Servlet容器工作流程
+
+为了解耦，HTTP服务器不直接调用Servlet，而是把请求交给Servlet容器来处理，那Servlet容器又是怎么工作的呢？
+
+当客户请求某个资源时，HTTP服务器会用一个ServletRequest对象把客户的请求信息封装起来，然后调用Servlet容器的service方法，Servlet容器拿到请求后，根据请求的URL和Servlet的映射关系，找到相应的Servlet。
+
+如果Servlet还没有被加载，就用反射机制创建这个Servlet，并调用Servlet的init方法来完成初始化，接着调用Servlet的service方法来处理请求，把ServletResponse对象返回给HTTP服务器，HTTP服务器会把响应发送给客户端。
+
+> SpringMVC中的DispatcherServlet就是实现了Servlet接口的Servlet。用于请求分发、响应。
+
+![](https://github.com/Doing-code/guide/tree/main/image/tomcat_Servlet容器工作流程.png)
+
+##### Tomcat整体架构
+
+Tomcat要实现两个核心功能：
+
+1. 处理Socket连接，负责网络字节流与Request和Response对象的转化。
+
+2. 加载和管理Servlet，以及具体处理Request请求。
+
+因此Tomcat设计了两个核心组件连接器（Connector）和容器（Container）来分别做这两件事情。连接器负责对外交流，容器负责内部处理。
+
+![](https://github.com/Doing-code/guide/tree/main/image/tomcat_整体架构.png)
+
+#### 连接器-Coyote
+
+##### 架构介绍
+
+Coyote 是Tomcat的连接器框架的名称，是Tomcat服务器提供的供客户端访问的外部接口。客户端通过Coyote与服务器建立连接、发送请求并接受响应 。
+
+Coyote 封装了底层的网络通信（Socket 请求及响应处理），为Catalina 容器提供了统一的接口，使Catalina 容器与具体的请求协议及IO操作方式完全解耦。
+
+Coyote 将Socket 输入转换封装为 Request 对象，交由Catalina 容器进行处理，处理请求完成后, Catalina 通过Coyote 提供的Response 对象将结果写入输出流 。
+
+Coyote 作为独立的模块，只负责具体协议和IO的相关操作，与Servlet 规范实现没有直接关系，因此即便是 Request 和 Response 对象也并未实现Servlet规范对应的接口，而是在Catalina 中将他们进一步封装为ServletRequest 和 ServletResponse 。
+
+![](https://github.com/Doing-code/guide/tree/main/image/tomcat_Coyote与Catalina的交互过程.png)
+
+##### IO模型与协议
+
+在Coyote中，Tomcat支持的多种I/O模型和应用层协议。Tomcat 支持的IO模型（自8.5/9.0 版本起，Tomcat 移除了 对 BIO 的支持）：
+
+| IO模型 | 描述| 
+| ----- | ----| 
+| NIO | 非阻塞I/O，采用Java NIO类库实现。| 
+| NIO2 | 异步I/O，采用JDK 7最新的NIO2类库实现。| 
+| APR | 采用Apache可移植运行库实现，是C/C++编写的本地库。如果选择该方案，需要单独安装APR库。| 
+
+Tomcat 支持的应用层协议 ：
+
+|应用层协议 |描述|
+| ----- | ----| 
+|HTTP/1.1 |这是大部分Web应用采用的访问协议。|
+|AJP |用于和Web服务器集成（如Apache），以实现对静态资源的优化以及集群部署，当前支持AJP/1.3。|
+|HTTP/2 |HTTP 2.0大幅度的提升了Web性能。下一代HTTP协议，自8.5以及9.0版本之后支持。|
+
+协议分层 ：
+
+![](https://github.com/Doing-code/guide/tree/main/image/tomcat_协议分层.png)
+
+在 8.0 之前，Tomcat 默认采用的I/O方式为 BIO，之后改为 NIO。无论 NIO、NIO2还是 APR，在性能方面均优于以往的BIO。
+
+而Tomcat为了实现支持多种I/O模型和应用层协议，一个容器可能对接多个连接器，就好比一个房间有多个门。但是单独的连接器或者容器都不能对外提供服务，需要把它们组装起来才能工作，组装后这个整体叫作Service组件。
+
+这里请注意，Service本身没有做什么重要的事情，只是在连接器和容器外面多包了一层，把它们组装在一起。Tomcat内可能有多个Service，这样的设计也是出于灵活性的考虑。
+
+通过在Tomcat中配置多个Service，可以实现通过不同的端口号来访问同一台机器上部署的不同应用。
+
+##### 连接器组件
+
+![](https://github.com/Doing-code/guide/tree/main/image/tomcat_连接器组件.png)
+
+连接器中的各个组件的作用如下：
+
+- EndPoint：
+
+  - Coyote 通信端点，即通信监听的接口，是具体Socket接收和发送处理器，是对传输层的抽象，因此EndPoint用来实现TCP/IP协议的。
+  
+  - Tomcat 并没有EndPoint 接口，而是提供了一个抽象类AbstractEndpoint，里面定义了两个内部类：Acceptor和SocketProcessor。Acceptor用于监听Socket连接请求。SocketProcessor用于处理接收到的Socket请求。
+  
+    - 它实现Runnable接口，在Run方法里调用协议处理组件Processor进行处理。为了提高处理能力，SocketProcessor被提交到线程池来执行。而这个线程池叫作执行器（Executor)。
+
+- Processor：
+
+  - Coyote 协议处理接口，如果说EndPoint是用来实现TCP/IP协议的，那么Processor用来实现HTTP协议，Processor接收来自EndPoint的Socket，读取字节流解析成Tomcat Request和Response对象，并通过Adapter将其提交到容器处理，Processor是对应用层协议的抽象。
+
+- ProtocolHandler：Coyote 协议接口，通过Endpoint 和 Processor，实现针对具体协议的处理能力。
+
+  Tomcat 按照协议和I/O 提供了6个实现类：AjpNioProtocol、AjpAprProtocol、AjpNio2Protocol、Http11NioProtocol、Http11Nio2Protocol、Http11AprProtocol。
+
+  在配置`tomcat/conf/server.xml`时，至少要指定具体的ProtocolHandler，当然也可以指定协议名称，如：HTTP/1.1，如果安装了APR，那么将使用Http11AprProtocol，否则使用 Http11NioProtocol。
+
+- Adapter：
+
+  由于协议不同，客户端发过来的请求信息也不尽相同，Tomcat定义了自己的Request类来“存放”这些请求信息。ProtocolHandler接口负责解析请求并生成Tomcat Request类。
+  
+  但是这个Request对象不是标准的ServletRequest，也就意味着，不能用TomcatRequest作为参数来调用容器。Tomcat设计者的解决方案是引入CoyoteAdapter，这是适配器模式的经典运用。
+  
+  连接器调用CoyoteAdapter的service方法，传入的是TomcatRequest对象，CoyoteAdapter负责将Tomcat Request转成ServletRequest，再调用容器的Service方法。
+
+#### 容器-Catalina
+
+Tomcat是一个由一系列可配置的组件构成的Web容器，而Catalina是Tomcat的servlet容器。
+
+Catalina 是Servlet 容器实现，包含了之前讲到的所有的容器组件，以及安全、会话、集群、管理等Servlet 容器架构的各个方面。它通过松耦合的方式集成Coyote，以完成按照请求协议进行数据读写。同时，它还包括我们的启动入口、Shell程序等。
+
+> 比如SpringMVC DispatcherServlet也是Servlet的实现，也是一个Servlet容器
+
+##### Tomcat 的模块分层结构
+
+![](https://github.com/Doing-code/guide/tree/main/image/tomcat_模块分层.png)
+
+Tomcat 本质上就是一款 Servlet 容器，因此Catalina 才是 Tomcat 的核心，其他模块都是为Catalina 提供支撑的。比如：通过Coyote 模块提供链接通信，Jasper 模块提供JSP引擎，Naming 提供JNDI 服务，Juli 提供日志服务。
+
+> catalina不是代表服务器，而是作为服务器的一部分，同时又管理着整个服务器。`Catalina -> Server -> Service -> ...`。
+
+- Service包含连接器和容器；连接器处理对外负责连接Socket，容器加载管理Servlet，对内负责，Catalina是Servlet容器。
+
+- Coyote是Tomcat连接器框架名称，封装了Socket为Request交给Catalina容器，Catalina容器处理请求后返回Respose对象。
+
+- Catalina解析Tomcat配置文件来创建Server组件，根据命令对其管理。Server代表服务器，可以有多个。Service是Server的内部组件，两者是一般是多对一的关系。
+
+- Service将多个Connector组件绑定到一个Container(Engine)上。Service包含Connector，Container。
+
+- Connector接口组件和它包含的组件是父子（实现）关系，最底层组件是Wrapper组件，Wrapper包装Servlet
+
+##### Catalina结构
+
+##### Container结构
+
+### 服务器配置
+
+### Tomcat管理配置
+
+### JVM配置
+
+### Tomcat集群
+
+### Tomcat安全
+
+### Tomcat性能调优
+
 ## 初始化
 
-### 入口
+Tomcat程序入口：`org.apache.catalina.startup.Bootstrap#main`。
 
 ```java
 public final class Bootstrap {
 
     private static volatile Bootstrap daemon = null;
-    
+
     private Object catalinaDaemon = null;
-    
+
     public static void main(String args[]) {
 
+        // 创建一个 Bootstrap 对象，调用它的 init 方法初始化
         synchronized (daemonLock) {
             if (daemon == null) {
                 // Don't set daemon until init() has completed
@@ -36,6 +226,7 @@ public final class Bootstrap {
             }
         }
 
+        // 根据启动参数，分别调用 Bootstrap 对象的不同方法
         try {
             String command = "start";
             if (args.length > 0) {
@@ -49,14 +240,14 @@ public final class Bootstrap {
             } else if (command.equals("stopd")) {
                 args[args.length - 1] = "stop";
                 daemon.stop();
-                
+
             // 启动 Tomcat
             } else if (command.equals("start")) {
                 daemon.setAwait(true);
-                
+
                 // 第一步：加载（初始化Tomcat），加载完会绑定监听socket端口（Tomcat 8开始使用NIO）
                 daemon.load(args);
-                
+
                 // 第二步：启动Tomcat，启动完才会去accept()处理请求
                 daemon.start();
                 if (null == daemon.getServer()) {
@@ -80,7 +271,51 @@ public final class Bootstrap {
 }
 ```
 
-### load
+### init()-Catalina的初始化
+
+```java
+    // 初始化守护进程
+    public void init() throws Exception {
+
+        // 初始化classloader（包括catalinaLoader）
+        initClassLoaders();
+
+        // 设置当前的线程的contextClassLoader为catalinaLoader
+        Thread.currentThread().setContextClassLoader(catalinaLoader);
+
+        SecurityClassLoad.securityClassLoad(catalinaLoader);
+
+        // Load our startup class and call its process() method
+        if (log.isDebugEnabled()) {
+            log.debug("Loading startup class");
+        }
+        
+        // 通过catalinaLoader加载Catalina，并初始化startupInstance 对象
+        Class<?> startupClass = catalinaLoader.loadClass("org.apache.catalina.startup.Catalina");
+        Object startupInstance = startupClass.getConstructor().newInstance();
+
+        // Set the shared extensions class loader
+        if (log.isDebugEnabled()) {
+            log.debug("Setting startup class properties");
+        }
+    
+        // 反射调用setParentClassLoader 方法
+        String methodName = "setParentClassLoader";
+        Class<?> paramTypes[] = new Class[1];
+        paramTypes[0] = Class.forName("java.lang.ClassLoader");
+        Object paramValues[] = new Object[1];
+        paramValues[0] = sharedLoader;
+        Method method =
+            startupInstance.getClass().getMethod(methodName, paramTypes);
+        method.invoke(startupInstance, paramValues);
+
+        catalinaDaemon = startupInstance;
+    }
+```
+
+### load()-Catalina的加载
+
+> load加载过程本质上是初始化Server的实例
 
 反射调用`Catalina`类的load()方法。
 
@@ -100,7 +335,7 @@ private void load(String[] arguments) throws Exception {
         param = new Object[1];
         param[0] = arguments;
     }
-    
+
     // 反射调用 Catalina.load()
     Method method =
         catalinaDaemon.getClass().getMethod(methodName, paramTypes);
@@ -111,12 +346,13 @@ private void load(String[] arguments) throws Exception {
 }
 ```
 
-org.apache.catalina.startup.Catalina#load(java.lang.String[])：
+`org.apache.catalina.startup.Catalina#load(java.lang.String[])`：
 
 ```java
 public void load(String args[]) {
 
     try {
+        // 处理命令行的参数
         if (arguments(args)) {
             load();
         }
@@ -155,7 +391,7 @@ public void load() {
         InputSource inputSource = new InputSource(resource.getURI().toURL().toString());
         inputSource.setByteStream(inputStream);
         digester.push(this);
-        
+
         // 由 com.sun.org.apache.xerces.internal.jaxp.SAXParserImpl.JAXPSAXParser#parse 处理
         digester.parse(inputSource);
     } catch (Exception e) {
@@ -196,27 +432,33 @@ public void load() {
 
 每个组件初始化都会进入该方法，因为这些组件都实现了Lifecycle接口，Lifecycle负责管理其生命周期。
 
-org.apache.catalina.util.LifecycleBase#init：
+`org.apache.catalina.util.LifecycleBase#init`：
 
 ```java
 public final synchronized void init() throws LifecycleException {
+    // 非NEW状态，不允许调用init()方法
     if (!state.equals(LifecycleState.NEW)) {
+        // 该方法直接抛出异常
         invalidTransition(Lifecycle.BEFORE_INIT_EVENT);
     }
 
     try {
+        // 初始化逻辑之前，先将状态变更为`INITIALIZING`
+        // setStateInternal方法用于维护状态，同时在状态转换成功之后触发事件。
         setStateInternal(LifecycleState.INITIALIZING, null, false);
-        
-        // 真正执行初始化的方法，由子类StandardServer调用
+
+        // 该方法为一个abstract方法，真正执行初始化的方法，由子类StandardServer调用
         initInternal();
+        // 初始化完成之后，状态变更为`INITIALIZED`
         setStateInternal(LifecycleState.INITIALIZED, null, false);
     } catch (Throwable t) {
+        // 初始化的过程中，可能会有异常抛出，这时需要捕获异常，并将状态变更为`FAILED`
         handleSubClassException(t, "lifecycleBase.initFail", toString());
     }
 }
 ```
 
-org.apache.catalina.core.StandardServer#initInternal
+`org.apache.catalina.core.StandardServer#initInternal` 
 
 ```java
 protected void initInternal() throws LifecycleException {
@@ -269,7 +511,7 @@ protected void initInternal() throws LifecycleException {
             cl = cl.getParent();
         }
     }
-    
+
     // Server管理自己的Service，最终也借用超类的init()方法对Service进行初始化
     // Initialize our defined Services
     for (Service service : services) {
@@ -280,9 +522,11 @@ protected void initInternal() throws LifecycleException {
 
 #### 初始化Service
 
-org.apache.catalina.util.LifecycleBase#init
+`org.apache.catalina.util.LifecycleBase#init`
 
-此时执行 `initInternal();` 的子类是StandardService
+入口：`org.apache.catalina.core.StandardService#initInternal`
+
+此时执行 `initInternal();` 的是LifecycleBase的子类StandardService。
 
 ```java
 protected void initInternal() throws LifecycleException {
@@ -321,6 +565,8 @@ protected void initInternal() throws LifecycleException {
 
 入口：org.apache.catalina.util.LifecycleBase#init
 
+StandardEngine继承自LifecycleBase。
+
 ##### 初始化引擎
 
 ```java
@@ -358,19 +604,7 @@ private void reconfigureStartStopExecutor(int threads) {
 
 ##### 初始化监听器
 
-org.apache.catalina.util.LifecycleMBeanBase#initInternal
 
-```java
-protected void initInternal() throws LifecycleException {
-    // If oname is not null then registration has already happened via
-    // preRegister().
-    if (oname == null) {
-        mserver = Registry.getRegistry(null, null).getMBeanServer();
-
-        oname = register(this, getObjectNameKeyProperties());
-    }
-}
-```
 
 ##### 初始化连接器
 
@@ -385,7 +619,7 @@ protected void initInternal() throws LifecycleException {
     }
 
     // Initialize adapter
-    
+
     // 初始化CoyoteAdapter，并和protocolHandler管理起来
     adapter = new CoyoteAdapter(this);
     protocolHandler.setAdapter(adapter);
@@ -394,10 +628,12 @@ protected void initInternal() throws LifecycleException {
     }
 
     // Make sure parseBodyMethodsSet has a default
+    // 设置parseBody的方法，默认为POST
     if (null == parseBodyMethodsSet) {
         setParseBodyMethods(getParseBodyMethods());
     }
 
+    // 校验
     if (protocolHandler.isAprRequired() && !AprLifecycleListener.isInstanceCreated()) {
         throw new LifecycleException(sm.getString("coyoteConnector.protocolHandlerNoAprListener",
                 getProtocolHandlerClassName()));
@@ -427,7 +663,7 @@ protected void initInternal() throws LifecycleException {
 }
 ```
 
-org.apache.coyote.http11.AbstractHttp11Protocol#init
+`org.apache.coyote.http11.AbstractHttp11Protocol#init`
 
 ```java
 public void init() throws Exception {
@@ -479,6 +715,7 @@ public final void init() throws Exception {
         bindWithCleanup();
         bindState = BindState.BOUND_ON_INIT;
     }
+    // 注册JMX
     if (this.domain != null) {
         // Register endpoint (as ThreadPool - historical name)
         oname = new ObjectName(domain + ":type=ThreadPool,name=\"" + getName() + "\"");
@@ -520,7 +757,7 @@ public void bind() throws Exception {
 
 protected void initServerSocket() throws Exception {
     if (!getUseInheritedChannel()) {
-    
+
         // 获取nio channel
         serverSock = ServerSocketChannel.open();
         socketProperties.setProperties(serverSock.socket());
@@ -541,3 +778,41 @@ protected void initServerSocket() throws Exception {
 ```
 
 Server -> Services -> (engine -> executor -> mapperListener -> connector)
+
+### start()
+
+## 请求处理
+
+## 附录
+
+### Tomcat线程池的设计与实现
+
+### LifeCycle组件生命周期管理
+
+```java
+public interface Lifecycle {
+    /** 第1类：针对监听器 **/
+    // 添加监听器
+    public void addLifecycleListener(LifecycleListener listener);
+    // 获取所以监听器
+    public LifecycleListener[] findLifecycleListeners();
+    // 移除某个监听器
+    public void removeLifecycleListener(LifecycleListener listener);
+    
+    /** 第2类：针对控制流程 **/
+    // 初始化方法
+    public void init() throws LifecycleException;
+    // 启动方法
+    public void start() throws LifecycleException;
+    // 停止方法，和start对应
+    public void stop() throws LifecycleException;
+    // 销毁方法，和init对应
+    public void destroy() throws LifecycleException;
+    
+    /** 第3类：针对状态 **/
+    // 获取生命周期状态
+    public LifecycleState getState();
+    // 获取字符串类型的生命周期状态
+    public String getStateName();
+}
+```
