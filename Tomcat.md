@@ -161,7 +161,9 @@ Catalina 是Servlet 容器实现，包含了之前讲到的所有的容器组件
 
 Tomcat 本质上就是一款 Servlet 容器，因此Catalina 才是 Tomcat 的核心，其他模块都是为Catalina 提供支撑的。比如：通过Coyote 模块提供链接通信，Jasper 模块提供JSP引擎，Naming 提供JNDI 服务，Juli 提供日志服务。
 
-> catalina不是代表服务器，而是作为服务器的一部分，同时又管理着整个服务器。`Catalina -> Server -> Service -> ... -> Servlet`。
+> catalina不是代表服务器，而是作为服务器的一部分，同时又管理着整个服务器。
+>
+> `Socket -> Coyote -> Catalina -> Server -> Service -> connector -> container -> Servlet -> doGet,doPost`。
 
 - Service包含连接器和容器；连接器处理对外负责连接Socket，容器加载管理Servlet，对内负责，Catalina是Servlet容器。
 
@@ -179,7 +181,124 @@ Tomcat 本质上就是一款 Servlet 容器，因此Catalina 才是 Tomcat 的�
 
 如上图所示，Catalina负责管理Server，而Server表示着整个服务器。Server下面有多个服务Service，每个服务都包含着多个连接器组件Connector（Coyote 实现）和一个容器组件Container。在Tomcat 启动的时候，会初始化一个Catalina的实例。
 
+Catalina 各个组件的职责：
+
+| 组件 | 职责|
+| ---- | ----|
+| Catalina | 负责解析Tomcat的配置文件，以此来创建服务器Server组件，并根据命令来对其进行管理|
+| Server | 服务器表示整个Catalina Servlet容器以及其它组件，负责组装并启动Servlet引擎、Tomcat连接器。Server通过实现Lifecycle接口，提供了一种优雅的启动和关闭整个系统的方式|
+| Service | 服务是Server内部的组件，一个Server包含多个Service。它将若干个Connector组件绑定到一个Container（Engine）上|
+| Connector | 连接器，处理与客户端的通信，它负责接收客户请求，然后转给相关的容器处理，最后向客户返回响应结果|
+| Container | 容器，**负责处理用户的servlet请求，并返回对象给web用户的模块**|
+
 ##### Container结构
+
+Tomcat设计了4种容器，分别是Engine、Host、Context和Wrapper。这4种容器不是平行关系，而是父子关系。Tomcat通过一种分层的架构，使得Servlet容器具有很好的灵活性。
+
+![](https://github.com/Doing-code/guide/blob/main/image/tomcat_Container分层结构.png)
+
+各个组件的含义 ：
+
+| 容器 | 描述|
+| ---- | ----|
+| Engine | 表示整个Catalina的Servlet引擎，用来管理多个虚拟站点，一个Service最多只能有一个Engine，但是一个引擎可包含多个Host|
+| Host | 代表一个虚拟主机，或者说一个站点，可以给Tomcat配置多个虚拟主机地址，而一个虚拟主机下可包含多个Context|
+| Context | 表示一个Web应用程序，一个Web应用可包含多个Wrapper|
+| Wrapper | **表示一个Servlet**，Wrapper 作为容器中的最底层，不能包含子容器|
+
+Tomcat的server.xml配置文件格式，Tomcat采用了组件化的设计，它的构成组件都是可配置的，其中最外层的是Server，其他组件按照一定的格式要求配置在这个顶层容器中。
+
+```xml
+<Server>
+    <Service>
+        <Connector>
+        </Connector>
+        <Engine>
+            <Host>
+                <Context></Context>
+            </Host>
+        </Engine>
+    </Service>
+</Server>
+```
+
+那么，Tomcat是怎么管理这些容器的呢？这些容器具有父子关系，形成一个树形结构。Tomcat采用组合模式来管理这些容器的。
+
+具体实现方法是，**所有容器组件都实现了Container接口**，因此组合模式可以使得用户对**单容器对象**和**组合容器对象**的使用具有一致性。
+
+这里**单容器对象**指的是最底层的Wrapper，**组合容器对象**指的是上面的Context、Host或者Engine。
+
+![](https://github.com/Doing-code/guide/blob/main/image/tomcat_Container容器组件之间的关系.png)
+
+Container接口扩展了LifeCycle接口，LifeCycle接口用来统一管理各组件的生命周期。
+
+#### Tomcat启动流程
+
+![](https://github.com/Doing-code/guide/blob/main/image/tomcat_启动流程.png)
+
+启动流程步骤：
+
+1. 启动tomcat ， 需要调用 bin/startup.bat (在linux 目录下 , 需要调用 bin/startup.sh)，在startup.bat 脚本中, 调用了catalina.bat。
+
+2. 在catalina.bat 脚本文件中，调用了BootStrap 中的main方法。
+
+3. 在BootStrap 的main 方法中调用了 init 方法 ， 来创建Catalina 及 初始化类加载器。
+
+4. 在BootStrap 的main 方法中调用了 load 方法 ， 在其中又调用了Catalina的load方法。
+
+5. 在Catalina 的load 方法中 , 需要进行一些初始化的工作, 并需要构造Digester 对象, 用于解析 XML。
+
+6. 然后在调用后续组件的初始化操作 。。。
+
+加载Tomcat的配置文件，初始化容器组件 ，监听对应的端口号，准备接受客户端请求。
+
+##### Lifecycle
+
+由于所有的组件均存在初始化、启动、停止等生命周期方法，拥有生命周期管理的特性，所以Tomcat在设计的时候，基于生命周期管理抽象成了一个接口 Lifecycle，而组件 Server、Service、Container、Executor、Connector 组件，都实现了一个生命周期的接口，从而具有了生命周期中的核心方法：
+
+1. init（）：初始化组件
+
+2. start（）：启动组件
+
+3. stop（）：停止组件
+
+4. destroy（）：销毁组件
+
+![](https://github.com/Doing-code/guide/blob/main/image/tomcat_Lifecycle及组件依赖关系.png)
+
+##### 各组件的默认实现
+
+Server、Service、Engine、Host、Context都是接口，下图中罗列了这些接口的默认实现类。当前对于 Endpoint组件来说，在Tomcat中没有对应的Endpoint接口，但是有一个抽象类 AbstractEndpoint，其下有三个实现类：NioEndpoint、Nio2Endpoint、AprEndpoint，这三个实现类，分别对应于连接接器 Coyote支持的三种IO模型：NIO，NIO2，APR。Tomcat8.5版本中，默认采用的是 NioEndpoint。
+
+![](https://github.com/Doing-code/guide/blob/main/image/tomcat_组件的默认实现.png)
+
+ProtocolHandler：Coyote协议接口，通过封装Endpoint和Processor，实现针对具体协议的处理功能。Tomcat按照协议和IO提供了6个实现类。
+
+AJP协议（Apache JServ Protocol）：
+
+1. AjpNioProtocol ：采用NIO的IO模型。
+
+2. AjpNio2Protocol：采用NIO2的IO模型。
+
+3. AjpAprProtocol ：采用APR的IO模型，需要依赖于APR库。
+
+HTTP协议：
+
+1. Http11NioProtocol ：采用NIO的IO模型，默认使用的协议（如果服务器没有安装APR）。
+
+2. Http11Nio2Protocol：采用NIO2的IO模型。
+
+3. Http11AprProtocol ：采用APR的IO模型，需要依赖于APR库。
+
+![](https://github.com/Doing-code/guide/blob/main/image/tomcat_protocol实现类.png)
+
+##### 总结
+
+Tomcat的启动过程非常标准化，统一按照生命周期管理接口Lifecycle的定义进行启动。首先调用init() 方法进行组件的逐级初始化操作，然后再调用start()方法进行启动。
+
+每一级的组件除了完成自身的处理外，还要负责调用子组件响应的生命周期管理方法，组件与组件之间是松耦合的，因为我们可以很容易的通过配置文件进行修改和替换。
+
+#### Tomcat请求处理流程
 
 ### 服务器配置
 
@@ -193,7 +312,7 @@ Tomcat 本质上就是一款 Servlet 容器，因此Catalina 才是 Tomcat 的�
 
 ### Tomcat性能调优
 
-## 初始化
+## 初始化-原理篇
 
 Tomcat程序入口：`org.apache.catalina.startup.Bootstrap#main`。
 
@@ -785,7 +904,7 @@ Server -> Services -> (engine -> executor -> mapperListener -> connector)
 
 ### start()
 
-## 请求处理
+## 请求处理-原理篇
 
 ## 附录
 
