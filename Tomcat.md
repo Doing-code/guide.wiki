@@ -256,13 +256,13 @@ Container接口扩展了LifeCycle接口，LifeCycle接口用来统一管理各�
 
 由于所有的组件均存在初始化、启动、停止等生命周期方法，拥有生命周期管理的特性，所以Tomcat在设计的时候，基于生命周期管理抽象成了一个接口 Lifecycle，而组件 Server、Service、Container、Executor、Connector 组件，都实现了一个生命周期的接口，从而具有了生命周期中的核心方法：
 
-1. init（）：初始化组件
+1. init()：初始化组件
 
-2. start（）：启动组件
+2. start()：启动组件
 
-3. stop（）：停止组件
+3. stop()：停止组件
 
-4. destroy（）：销毁组件
+4. destroy()：销毁组件
 
 ![](https://github.com/Doing-code/guide/blob/main/image/tomcat_Lifecycle及组件依赖关系.png)
 
@@ -299,6 +299,48 @@ Tomcat的启动过程非常标准化，统一按照生命周期管理接口Lifec
 每一级的组件除了完成自身的处理外，还要负责调用子组件响应的生命周期管理方法，组件与组件之间是松耦合的，因为我们可以很容易的通过配置文件进行修改和替换。
 
 #### Tomcat请求处理流程
+
+设计了这么多层次的容器，Tomcat是怎么确定每一个请求应该由哪个Wrapper容器里的Servlet来处理的呢？答案是，Tomcat是用**Mapper组件**来完成这个任务的。
+
+Mapper组件的功能就是将用户请求的URL定位到一个Servlet，它的工作原理是：Mapper组件里保存了Web应用的配置信息，其实就是容器组件与访问路径的映射关系，比如Host容器里配置的域名、Context容器里的Web应用路径，以及Wrapper容器里Servlet映射的路径，你可以想象这些配置信息就是一个多层次的Map。
+
+当一个请求到来时，Mapper组件通过解析请求URL里的域名和路径，再到自己保存的Map里去查找，就能定位到一个Servlet。但请注意，一个请求URL最后只会定位到一个Wrapper容器，也就是一个Servlet。
+
+下面的示意图中 ， 就描述了 当用户请求链接 `http://localhost:8080/bbs/findAll` 之后, 是如何找到最终处理业务逻辑的servlet。
+
+![](https://github.com/Doing-code/guide/blob/main/image/tomcat_请求流程_定位Wrapper示意图.png)
+
+上图中只是描述了根据请求的URL如何查找到需要执行的Servlet，那么接下来再来解析一下，从Tomcat的设计架构层面来分析Tomcat的请求处理。
+
+![](https://github.com/Doing-code/guide/blob/main/image/tomcat_Tomcat的设计架构层面来分析Tomcat的请求处理.png)
+
+步骤如下：
+
+1. Connector组件Endpoint中的Acceptor监听客户端套接字连接并接收Socket。
+
+2. 将连接交给线程池Executor处理，开始执行请求响应任务。
+
+3. Processor组件读取消息报文，解析请求行、请求体、请求头，封装成Request对象。
+
+4. Mapper组件根据请求行的URL值和请求头的Host值匹配由哪个Host容器、Context容器、Wrapper容器处理请求。
+
+5. CoyoteAdaptor组件负责将Connector组件和Engine容器关联起来，把生成的Request对象和响应对象Response传递到Engine容器中，调用 Pipeline。
+
+6. Engine容器的管道开始处理，管道中包含若干个Valve、每个Valve负责部分处理逻辑。执行完Valve后会执行基础的 Valve--StandardEngineValve，负责调用Host容器的Pipeline。
+
+7. Host容器的管道开始处理，流程类似，最后执行 Context容器的Pipeline。
+
+8. Context容器的管道开始处理，流程类似，最后执行 Wrapper容器的Pipeline。
+
+9. Wrapper容器的管道开始处理，流程类似，最后执行 Wrapper容器对应的Servlet对象的处理方法。
+
+![](https://github.com/Doing-code/guide/blob/main/image/tomcat_责任链请求处理.png)
+
+Tomcat中的各个组件各司其职，组件之间松耦合，确保了整体架构的可伸缩性和可拓展性，那么在组件内部，如何增强组件的灵活性和拓展性呢？在Tomcat中，每个Container组件采用责任链模式来完成具体的请求处理。
+
+在Tomcat中定义了Pipeline 和 Valve 两个接口，Pipeline 用于构建责任链，后者代表责任链上的每个处理器。Pipeline 中维护了一个基础的Valve，它始终位于Pipeline的末端（最后执行），封装了具体的请求处理和输出响应的过程。
+
+当然，我们也可以调用addValve()方法，为Pipeline 添加其他的Valve，后添加的Valve 位于基础的Valve之前，并按照添加顺序执行。Pipeline通过获得首个Valve来启动整合链条的执行 。
 
 ### 服务器配置
 
