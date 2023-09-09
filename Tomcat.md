@@ -17,7 +17,7 @@
 
 HTTP协议是浏览器与服务器之间的数据传送协议。作为应用层协议，HTTP是基于TCP/IP协议来传递数据的（HTML文件、图片、查询结果等），HTTP协议不涉及数据包（Packet）传输，主要规定了客户端和服务器之间的通信格式。
 
-![](https://github.com/Doing-code/guide/tree/main/image/tomcat_http工作原理.png)
+![](https://github.com/Doing-code/guide/blob/main/image/tomcat_http工作原理.png)
 
 1. 用户通过浏览器进行了一个操作，比如输入网址并回车，或者是点击链接，接着浏览器获取了这个事件。
 
@@ -57,7 +57,7 @@ HTTP协议是浏览器与服务器之间的数据传送协议。作为应用层�
 
 > SpringMVC中的DispatcherServlet就是实现了Servlet接口的Servlet。用于请求分发、响应。
 
-![](https://github.com/Doing-code/guide/tree/main/image/tomcat_Servlet容器工作流程.png)
+![](https://github.com/Doing-code/guide/blob/main/image/tomcat_Servlet容器工作流程.png)
 
 ##### Tomcat整体架构
 
@@ -69,7 +69,7 @@ Tomcat要实现两个核心功能：
 
 因此Tomcat设计了两个核心组件连接器（Connector）和容器（Container）来分别做这两件事情。连接器负责对外交流，容器负责内部处理。
 
-![](https://github.com/Doing-code/guide/tree/main/image/tomcat_整体架构.png)
+![](https://github.com/Doing-code/guide/blob/main/image/tomcat_整体架构.png)
 
 #### 连接器-Coyote
 
@@ -83,7 +83,7 @@ Coyote 将Socket 输入转换封装为 Request 对象，交由Catalina 容器进
 
 Coyote 作为独立的模块，只负责具体协议和IO的相关操作，与Servlet 规范实现没有直接关系，因此即便是 Request 和 Response 对象也并未实现Servlet规范对应的接口，而是在Catalina 中将他们进一步封装为ServletRequest 和 ServletResponse 。
 
-![](https://github.com/Doing-code/guide/tree/main/image/tomcat_Coyote与Catalina的交互过程.png)
+![](https://github.com/Doing-code/guide/blob/main/image/tomcat_Coyote与Catalina的交互过程.png)
 
 ##### IO模型与协议
 
@@ -105,7 +105,7 @@ Tomcat 支持的应用层协议 ：
 
 协议分层 ：
 
-![](https://github.com/Doing-code/guide/tree/main/image/tomcat_协议分层.png)
+![](https://github.com/Doing-code/guide/blob/main/image/tomcat_协议分层.png)
 
 在 8.0 之前，Tomcat 默认采用的I/O方式为 BIO，之后改为 NIO。无论 NIO、NIO2还是 APR，在性能方面均优于以往的BIO。
 
@@ -117,7 +117,7 @@ Tomcat 支持的应用层协议 ：
 
 ##### 连接器组件
 
-![](https://github.com/Doing-code/guide/tree/main/image/tomcat_连接器组件.png)
+![](https://github.com/Doing-code/guide/blob/main/image/tomcat_连接器组件.png)
 
 连接器中的各个组件的作用如下：
 
@@ -157,11 +157,11 @@ Catalina 是Servlet 容器实现，包含了之前讲到的所有的容器组件
 
 ##### Tomcat 的模块分层结构
 
-![](https://github.com/Doing-code/guide/tree/main/image/tomcat_模块分层.png)
+![](https://github.com/Doing-code/guide/blob/main/image/tomcat_模块分层.png)
 
 Tomcat 本质上就是一款 Servlet 容器，因此Catalina 才是 Tomcat 的核心，其他模块都是为Catalina 提供支撑的。比如：通过Coyote 模块提供链接通信，Jasper 模块提供JSP引擎，Naming 提供JNDI 服务，Juli 提供日志服务。
 
-> catalina不是代表服务器，而是作为服务器的一部分，同时又管理着整个服务器。`Catalina -> Server -> Service -> ...`。
+> catalina不是代表服务器，而是作为服务器的一部分，同时又管理着整个服务器。`Catalina -> Server -> Service -> ... -> Servlet`。
 
 - Service包含连接器和容器；连接器处理对外负责连接Socket，容器加载管理Servlet，对内负责，Catalina是Servlet容器。
 
@@ -174,6 +174,10 @@ Tomcat 本质上就是一款 Servlet 容器，因此Catalina 才是 Tomcat 的�
 - Connector接口组件和它包含的组件是父子（实现）关系，最底层组件是Wrapper组件，Wrapper包装Servlet
 
 ##### Catalina结构
+
+![](https://github.com/Doing-code/guide/blob/main/image/tomcat_Catalina结构.png)
+
+如上图所示，Catalina负责管理Server，而Server表示着整个服务器。Server下面有多个服务Service，每个服务都包含着多个连接器组件Connector（Coyote 实现）和一个容器组件Container。在Tomcat 启动的时候，会初始化一个Catalina的实例。
 
 ##### Container结构
 
