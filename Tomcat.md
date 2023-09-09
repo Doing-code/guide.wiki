@@ -525,7 +525,7 @@ Server是server.xml的根元素，用于创建一个Server实例，默认使用�
 
 #### Executor
 
-默认情况下，Service 并未添加共享线程池配置。如果我们想添加一个线程池，可以在下添加如下配置：
+默认情况下，在Catalina执行`Catalina#start`会启动StandardThreadExecutor。如果我们想添加一个线程池，可以在下添加如下配置：
 
 ```xml
 <Executor name="tomcatThreadPool"
@@ -916,13 +916,129 @@ error-page 用于配置Web应用访问异常时定向到的页面，支持HTTP�
 
 ### Tomcat管理配置
 
+从早期的Tomcat版本开始，就提供了Web版的管理控制台，他们是两个独立的Web应用，位于webapps目录下。Tomcat 提供的管理应用于管理的Host的host-manager和用于管理Web应用的manager。
+
 ### JVM配置
+
+一般不需要改动，具体情况根据业务场景而定。
+
+最常见的JVM配置当属内存分配，因为在绝大多数情况下，JVM默认分配的内存可能不能够满足我们的需求，特别是在生产环境，此时需要手动修改Tomcat启动时的内存参数分配。
+
+- windows 平台(catalina.bat)：
+
+```text
+set JAVA_OPTS=‐server ‐Xms2048m ‐Xmx2048m ‐XX:MetaspaceSize=256m ‐XX:MaxMetaspaceSize=256m ‐XX:SurvivorRatio=8
+```
+
+- linux 平台(catalina.sh)：
+
+```text
+JAVA_OPTS="‐server ‐Xms2048m ‐Xmx2048m ‐XX:MetaspaceSize=512m ‐XX:MaxMetaspaceSize=512m ‐XX:SurvivorRatio=8"
+```
+
+参数说明 ：
+
+| 参数 | 含义|
+| ---- | ----|
+| -Xms | 堆内存的初始大小|
+| -Xmx | 堆内存的最大大小|
+| -Xmn | 新生代的内存大小，官方建议是整个堆的3/8。|
+| -XX:MetaspaceSize | 元空间内存初始大小，在JDK1.8版本之前配置为 -XX:PermSize（永久代）|
+| -XX:MaxMetaspaceSize | 元空间内存最大大小，在JDK1.8版本之前配置为 -XX:MaxPermSize（永久代）|
+| -XX:InitialCodeCacheSize | -XX:ReservedCodeCacheSize 代码缓存区大小|
+| -XX:NewRatio | 设置新生代和老年代的相对大小比例。这种方式的优点是新生代大小会随着整个堆大小动态扩展。如 -XX:NewRatio=3 指定老年代 /新生代为 3/1。老年代占堆大小的 3/4，新生代占 1/4 。|
+| -XX:SurvivorRatio | 指定伊甸园区 (Eden) 与幸存区大小比例。如-XX:SurvivorRatio=8 表示伊甸园区 (Eden)是 幸存区 To 大小的 8 倍 (也是幸存区 From的 8 倍)。所以，伊甸园区 (Eden) 占新生代大小的 8/10， 幸存区 From 和幸存区 To 每个占新生代的 1/10 。注意，两个幸存区永远是一样大的。
 
 ### Tomcat集群
 
-### Tomcat安全
+由于单台Tomcat的承载能力是有限的，当我们的业务系统用户量比较大，请求压力比较大时，单台Tomcat是扛不住的，这个时候，就需要搭建Tomcat的集群，而目前比较流行的做法就是通过Nginx来实现Tomcat集群的负载均衡。
+
+```conf
+upstream serverpool{
+    server localhost:8888;
+    server localhost:9999;
+}
+server {
+    listen 99;
+    server_name localhost;
+    location / {
+        proxy_pass http://serverpool/;
+    }
+}
+```
+
+#### Session共享方案
+
+在Tomcat集群中，如果应用需要用户进行登录，那么这个时候，用于tomcat做了负载均衡，则用户登录并访问应用系统时，就会出现问题。
+
+用户在A服务器上已经到登录过了，下一次请求nginx到了B服务器，又要重新登录一次，这是不允许的，对用户不友好。
+
+解决上述问题， 有以下几种方案：
+
+- ip_hash 策略：通过nginx的ip_hash策略实现。
+
+- Session复制
+
+  - 在Tomcat的conf/server.xml 配置如下：
+  
+  ```xml
+  <Cluster className="org.apache.catalina.ha.tcp.SimpleTcpCluster"/>
+  ```
+  
+  - 在Tomcat部署的应用程序的web.xml 中加入如下配置：
+  
+    ```xml
+    <distributable/>
+    ```
+    
+  上述方案，适用于较小的集群环境（节点数不超过4个），如果集群的节点数比较多的话，通过这种广播的形式来完成Session的复制，会消耗大量的网络带宽，影响服务的性能。
+  
+- SSO-单点登录：单点登录（Single Sign On），简称为 SSO，将用户登录信息（如token）存放在Tomcat之外的地方（如Redis）。
 
 ### Tomcat性能调优
+
+#### 性能测试
+
+对于系统性能，用户最直观的感受就是系统的加载和操作时间，即用户执行某项操作的耗时。从更为专业的角度上讲，性能测试可以从以下两个指标量化。
+
+1. 响应时间：如上所述，为执行某个操作的耗时。大多数情况下，我们需要针对同一个操作测试多次，以获取操作的平均响应时间。
+
+2. 吞吐量：即在给定的时间内，系统支持的事务数量，计算单位为 TPS。
+
+#### 性能调优
+
+Tomcat是一款Java应用，那么JVM的配置便与其运行性能密切相关，而JVM优化的重点则集中在内存分配和GC策略的调整上，因为内存会直接影响服务的运行效率和吞吐量，JVM垃圾回收机制则会不同程度地导致程序运行中断。
+
+可以根据应用程序的特点，选择不同的垃圾回收策略，调整JVM垃圾回收策略，可以极大减少垃圾回收次数，提升垃圾回收效率，改善程序运行性能。
+
+JVM内存参数：
+
+| 参数 | 参数作用 | 优化建议|
+| ---- | ---- | ----|
+| -server | 启动Server，以服务端模式运行 | 服务端模式建议开启|
+| -Xms | 最小堆内存| 建议与-Xmx设置相同|
+| -Xmx | 最大堆内存| 建议设置为可用内存的80%|
+| -XX:MetaspaceSize | 元空间初始值| |
+| -XX:MaxMetaspaceSize | 元空间最大内存 | 默认无限|
+| -XX:MaxNewSize | 新生代最大内存 | 默认16M|
+| -XX:NewRatio | 年轻代和老年代大小比值，取值为整数，默认为2 | 不建议修改|
+| -XX:SurvivorRatio | Eden区与Survivor区大小的比值，取值为整数，默认为8 | 不建议修改|
+
+```text
+JAVA_OPTS="‐server ‐Xms2048m ‐Xmx2048m ‐XX:MetaspaceSize=512m ‐XX:MaxMetaspaceSize=512m ‐XX:SurvivorRatio=8"
+```
+
+> 更多JVM参数设置参考：https://www.bilibili.com/video/BV1dJ411N7Um?p=46 或参考Oracle文档
+
+#### Tomcat连接器配置调优
+
+调整tomcat/conf/server.xml中关于连接器的配置可以提升应用服务器的性能。
+
+| 参数 | 说明 |
+|----|----|
+| maxConnections | 最大连接数，当达到该值后，服务器接收但不会处理更多的请求，额外的请求将会阻塞知道连接数低于该值。对于CPU要求不是特别高时，建议配置在2000左右，对CPU要求更高时不建议配置过大 |
+| maxThreads | 最大连接数，根据服务器硬件配置进行合理设置 |
+| acceptCount | 最大排队等待数，当服务器接收的请求数到达maxConnections，此时Tomcat会将额外的请求存放在任务队列中进行排序，acceptCount就是任务队列中排队等待的请求数。而一台Tomcat的最大请求处理数为maxConnections+acceptCount |
 
 ## 初始化-原理篇
 
@@ -1339,7 +1455,7 @@ private void reconfigureStartStopExecutor(int threads) {
 
 ##### 初始化监听器
 
-
+默认执行：`org.apache.catalina.util.LifecycleMBeanBase#initInternal`
 
 ##### 初始化连接器
 
@@ -1516,11 +1632,97 @@ Server -> Services -> (engine -> executor -> mapperListener -> connector)
 
 ### start()
 
+本质是按照load()方法中组件初始化的顺序，再次顺序执行startInternal()方法。
+
+> Server -> Service -> engine -> executors(StandardThreadExecutor...) -> mapperListener -> connector
+
+```java
+/**
+ * Start a new server instance.
+ */
+public void start() {
+
+    if (getServer() == null) {
+        load();
+    }
+
+    if (getServer() == null) {
+        log.fatal(sm.getString("catalina.noServer"));
+        return;
+    }
+
+    long t1 = System.nanoTime();
+
+    // Start the new server
+    try {
+        getServer().start();
+    } catch (LifecycleException e) {
+        log.fatal(sm.getString("catalina.serverStartFail"), e);
+        try {
+            getServer().destroy();
+        } catch (LifecycleException e1) {
+            log.debug("destroy() failed for failed Server ", e1);
+        }
+        return;
+    }
+
+    long t2 = System.nanoTime();
+    if(log.isInfoEnabled()) {
+        log.info(sm.getString("catalina.startup", Long.valueOf((t2 - t1) / 1000000)));
+    }
+
+    // Register shutdown hook
+    if (useShutdownHook) {
+        if (shutdownHook == null) {
+            shutdownHook = new CatalinaShutdownHook();
+        }
+        Runtime.getRuntime().addShutdownHook(shutdownHook);
+
+        // If JULI is being used, disable JULI's shutdown hook since
+        // shutdown hooks run in parallel and log messages may be lost
+        // if JULI's hook completes before the CatalinaShutdownHook()
+        LogManager logManager = LogManager.getLogManager();
+        if (logManager instanceof ClassLoaderLogManager) {
+            ((ClassLoaderLogManager) logManager).setUseShutdownHook(
+                    false);
+        }
+    }
+
+    if (await) {
+        await();
+        stop();
+    }
+}
+```
+
 ## 请求处理-原理篇
+
+![](https://github.com/Doing-code/guide/blob/main/image/tomcat_责任链请求处理.png)
+
+Tomcat中的各个组件各司其职，组件之间松耦合，确保了整体架构的可伸缩性和可拓展性，那么在组件内部，如何增强组件的灵活性和拓展性呢？在Tomcat中，每个Container组件采用责任链模式来完成具体的请求处理。
+
+在Tomcat中定义了Pipeline 和 Valve 两个接口，Pipeline 用于构建责任链，后者代表责任链上的每个处理器。Pipeline 中维护了一个基础的Valve，它始终位于Pipeline的末端（最后执行），封装了具体的请求处理和输出响应的过程。
+
+当然，我们也可以调用addValve()方法，为Pipeline 添加其他的Valve，后添加的Valve 位于基础的Valve之前，并按照添加顺序执行。Pipeline通过获得首个Valve来启动整合链条的执行 。
+
+当Servlet执行后，如果配置了Filter，则会执行自定义Filter。
 
 ## 附录
 
 ### Tomcat线程池的设计与实现
+
+> 自定义线程池需实现org.apache.catalina.Executor接口
+
+| 属性	| 描述|
+| ----	| ----|
+| threadPriority	| (int) 执行器中线程的线程优先级，默认为 5（常量的值Thread.NORM_PRIORITY）|
+| daemon	| (boolean) 线程是否应该是守护线程，默认是true|
+| namePrefix	| （String）执行器创建的每个线程的名称前缀。单个线程的线程名称将为namePrefix+threadNumber。默认值为 tomcat-exec-。|
+| maxThreads	| (int) 该池中活动线程的最大数量，默认为**200**|
+| minSpareThreads	| (int) 核心线程数，始终保持活动状态的最小线程数（空闲和活动），默认为**25**|
+| maxIdleTime| 	(int) 空闲线程关闭之前的毫秒数，除非活动线程数小于或等于 minSpareThreads。默认值为60000（1 分钟）|
+| maxQueueSize| 	(int) 在我们拒绝它们之前可以排队等待执行的可运行任务的最大数量。默认值为Integer.MAX_VALUE|
+| threadRenewalDelay	| （long）如果配置了ThreadLocalLeakPreventionListener，它将通知此执行程序有关已停止的上下文。上下文停止后，池中的线程将被更新。为了避免同时更新所有线程，此选项设置任意 2 个线程更新之间的延迟。该值以毫秒为单位，默认值为1000毫秒。如果值为负，则不会更新线程。|
 
 ### LifeCycle组件生命周期管理
 
