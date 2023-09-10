@@ -1,4 +1,4 @@
-# SpringCloud# SpringCloud
+# SpringCloud
 
 分布式架构：根据业务功能对系统进行拆分，每个业务模块作为独立项目开发，称为一个服务。
 
