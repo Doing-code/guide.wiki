@@ -36,7 +36,7 @@
 
 1. 创建一个EurekaServer项目，引入依赖：
 
-```pom
+```xml
 <dependency>
     <groupId>org.springframework.cloud</groupId>
     <artifactId>spring-cloud-starter-netflix-eureka-server</artifactId>
@@ -65,7 +65,7 @@ eureka:
 
 1. 在服务提供者的pom文件中添加依赖：
 
-```pom
+```xml
 <dependency>
     <groupId>org.springframework.cloud</groupId>
     <artifactId>spring-cloud-starter-netflix-eureka-client</artifactId>
@@ -97,6 +97,8 @@ eureka:
 3. 使用RestTemplate进行远程调用，并添加`@LoadBalanced`注册。
 
 4. 使用服务提供者的服务名称远程调用。
+
+Eureka采用的是定时拉取服务（pull），每隔30s从EurekaServer中拉取服务，但时效性较差，假设30s内有服务提供者不可用了呢？
 
 #### Ribbon
 
@@ -201,7 +203,255 @@ ribbon:
     clients: userservice
 ```
 
-#### Nacos
+#### Nacos注册中心
+
+> Nacos首先是一个注册中心，其次还是一个配置中心。
+
+##### 服务多级存储模型
+
+一个**服务**可以有多个**实例**，例如user-service可以有:
+ 
+- 127.0.0.1:8081
+
+- 127.0.0.1:8082
+
+- 127.0.0.1:8083
+ 
+假如这些实例分布于全国各地的不同机房，例如：
+ 
+- 127.0.0.1:8081，在上海机房
+
+- 127.0.0.1:8082，在上海机房
+
+- 127.0.0.1:8083，在杭州机房
+ 
+Nacos就将同一机房内的实例 划分为一个**集群**。
+
+user-service是服务，一个服务可以包含多个集群，如杭州、上海，每个集群下可以有多个实例，形成分级模型。如图：
+
+![](https://github.com/Doing-code/guide/blob/main/image/服务多级存储模型.png)
+
+服务调用尽可能选择本地集群的服务，跨集群调用延迟较高。当本地集群不可用时，再去访问其它集群。
+
+###### 配置集群
+
+添加集群配置：
+
+```yaml
+spring:
+  cloud:
+    nacos:
+      server-addr: localhost:8848
+      discovery:
+        cluster-name: Shanghai # 集群名称
+```
+
+##### NacosRule负载均衡
+
+1. 将服务提供者加入集群。
+
+```yaml
+spring:
+  cloud:
+    nacos:
+      server-addr: localhost:8848
+      discovery:
+        cluster-name: HZ # 集群名称
+```
+
+2. 使用NacosRule替换默策略：NacosRule优先会寻找与自己同集群的服务，同集群内采用随机负载策略。
+
+```yaml
+userservice:
+  ribbon:
+    NFLoadBalancerRuleClassName: com.alibaba.cloud.nacos.ribbon.NacosRule # 负载均衡规则 
+```
+
+##### 服务实例的权重
+
+实际部署中会出现这样的场景：服务器设备性能有差异，部分实例所在机器性能较好，另一些较差，我们希望性能好的机器承担更多的用户请求。
+ 
+但默认情况下NacosRule是同集群内随机挑选，不会考虑机器的性能问题。因此，Nacos提供了权重配置来控制访问频率，权重越大则访问频率越高。如果权重修改为0，则该实例永远不会被访问。
+
+在Nacos控制台修改服务示例的权重设置。权重值一般设置在0~1之间。
+
+##### 环境隔离
+
+Nacos提供了namespace来实现环境隔离功能。比如dev、test环境。两套环境需要两套配置，就可以使用namespace实现环境隔离。 
+ 
+- nacos中可以有多个namespace
+
+- namespace下可以有group、service等
+
+- 不同namespace之间相互隔离，例如不同namespace的服务互相不可见。
+
+![](https://github.com/Doing-code/guide/blob/main/image/springcloud_nacos_namespace环境隔离.png)
+
+在Nacos控制台新增一个namespace后，然后在配置文件中进行定义：
+
+```yaml
+spring:
+  application:
+    name: orderservice
+  cloud:
+    nacos:
+      server-addr: localhost:8848
+      discovery:
+        cluster-name: Shanghai
+        namespace: 492a7d5d-237b-46a1-a99a-fa8e98e4b0f9 # 命名空间，填ID
+```
+
+此时orderservice服务已经在dev环境，和test环境不互通。相应地，test环境的服务会访问不到dev环境的服务。
+
+##### Nacos和Eureka的对比
+
+![](https://github.com/Doing-code/guide/blob/main/image/springcloud_nacos_注册中心分析.png)
+
+Nacos和Eureka整体结构类似，服务注册、服务拉取、心跳等待，但是也存在一些差异：
+
+- 心跳检测机制不同：
+
+  - 如果服务是临时实例，则采用心跳检测。这个和Eureka相同。
+  
+  - 如果服务是永久实例，Nacos会主动询问。
+  
+- 服务发现：
+
+  - Eureka采用定时拉取服务（pull）
+  
+  - Nacos采用pull+push，两者结合使用，当服务提供者变动时，nacos注册中心会主动推送变更消息给服务消费者。
+  
+Nacos的服务实例分为两种l类型：
+ 
+- 临时实例：如果实例宕机超过一定时间，会从服务列表剔除，默认的类型。
+ 
+- 非临时实例：如果实例宕机，不会从服务列表剔除，也可以叫永久实例。
+
+配置一个服务实例为永久实例：
+ 
+```yaml
+spring:
+  cloud:
+    nacos:
+      discovery:
+        ephemeral: false # 设置为非临时实例
+```
+
+- Nacos与eureka的共同点
+
+  - 都支持服务注册和服务拉取
+  
+  - 都支持服务提供者心跳方式做健康检测
+ 
+- Nacos与Eureka的区别
+
+  - Nacos支持服务端主动检测提供者状态：临时实例采用心跳模式，非临时实例采用主动检测模式
+  
+  - 临时实例心跳不正常会被剔除，非临时实例则不会被剔除
+  
+  - Nacos支持服务列表变更的消息推送模式，服务列表更新更及时
+  
+  - Nacos集群默认采用AP方式，当集群中存在非临时实例时，采用CP模式；Eureka采用AP方式
+
+> CAP：一致性（Consistency）、可用性（Availability）、分区容错性（Partition tolerance）。
+
+#### Nacos配置中心
+
+Nacos除了可以做注册中心，同样可以做配置管理来使用。Nacos一方面可以将配置集中管理，另一方可以在配置变更时，及时通知微服务，实现配置的热更新。
+
+##### 统一配置管理
+
+先在Nacos控制台的配置管理中新增一个配置文件，Data ID的构成：[服务名称]-[profile].[后缀名]
+
+微服务要拉取nacos中管理的配置，并且与本地的application.yml配置合并，才能完成项目启动。但如果尚未读取application.yml，又如何得知nacos地址呢？因此Spring引入了一种新的配置文件：bootstrap.yaml文件，会在application.yml之前被读取。
+
+![](https://github.com/Doing-code/guide/blob/main/image/springcloud_nacos_配置读取步骤.png)
+
+1. 引入nacos-config依赖
+
+```xml
+<!--nacos配置管理依赖-->
+<dependency>
+    <groupId>com.alibaba.cloud</groupId>
+    <artifactId>spring-cloud-starter-alibaba-nacos-config</artifactId>
+    <version>2021.1</version>
+</dependency>
+```
+
+2. 添加bootstrap.yaml文件，这个是引导文件，优先级高于application.yml：
+
+```yaml
+spring:
+  application:
+    name: userservice # 服务名称
+  profiles:
+    active: dev #开发环境，这里是dev 
+  cloud:
+    nacos:
+      server-addr: localhost:8848 # Nacos地址
+      config:
+        file-extension: yaml # 文件后缀名
+```
+
+3. 可以通过`@Value`注解获取yaml的值。
+
+这里会根据`spring.cloud.nacos.server-addr`获取nacos地址，再根据`${spring.application.name}-${spring.profiles.active}.${spring.cloud.nacos.config.file-extension}`作为文件id，来读取配置。
+
+##### 配置热更新
+
+我们最终的目的，是修改nacos中的配置后，微服务中无需重启即可让配置生效，也就是**配置热更新**。
+
+要实现配置热更新，可以使用两种方式：
+
+- 方式一：在`@Value`注入的变量所在类上添加注解`@RefreshScope`。
+
+- 方式二：使用`@ConfigurationProperties`注解代替`@Value`注解。并将配置类注入到Spring容器中，通过对象调用属性的方式获取值。
+
+```java
+@Component
+@Data
+@ConfigurationProperties(prefix = "pattern")
+public class PatternProperties {
+    private String dateformat;
+}
+
+@Slf4j
+@RestController
+@RequestMapping("/user")
+public class UserController {
+ 
+    @Autowired
+    private UserService userService;
+ 
+    @Autowired
+    private PatternProperties patternProperties;
+ 
+    @GetMapping("now")
+    public String now(){
+        return LocalDateTime.now().format(DateTimeFormatter.ofPattern(patternProperties.getDateformat()));
+    }
+ 
+    // 略
+}
+```
+
+##### 配置共享
+
+微服务在启动时，会去nacos读取多个配置文件，例如：
+
+- `[spring.application.name]-[spring.profiles.active].yaml`，例如：userservice-dev.yaml
+ 
+- `[spring.application.name].yaml`，例如：userservice.yaml
+
+而`[spring.application.name].yaml`不包含环境，因此可以被多个环境共享。userservice.yaml配置文件可以被userservice服务下的test、dev、prod环境读取。
+
+##### 配置优先级
+
+首先以`服务名-profile.yaml`为准（优先级最高），其次以`服务名.yaml`为准，最后是本地配置（优先级最低）。
+
+##### 搭建Nacos集群
+
+参考：`https://github.com/Doing-code/guide/blob/main/doc/nacos集群搭建.md`
 
 #### OpenFeign
 
