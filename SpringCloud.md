@@ -843,7 +843,7 @@ public class AuthorizeFilter implements GlobalFilter {
 
 `org.springframework.cloud.gateway.handler.FilteringWebHandler#handle()`方法会加载全局过滤器，与前面的过滤器合并后根据order排序，组织过滤器链。
 
-#####　跨域问题
+##### 跨域问题
 
 跨域：域名不一致就是跨域，主要包括：1、域名不同；2、域名相同，端口不同。
 
