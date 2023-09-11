@@ -51,3 +51,27 @@ OMS承担着订单信息集中处理、高效传递的重任，在整个业务�
 WMS的上游是OMS，OMS作为中台上接客户端ERP，下与WMS、WCS、TMS高效协同，以大幅提升供应链物流执行过程的执行效率，有效降低物流成本。
 
 SpringCloud几大组件：eureka,gateway,hystrix,feign,config
+
+#### 理清ERP、OMS、SCM三者的关系
+
+ERP（Enterprise Resource Planning）系统是一个广泛的企业管理软件，通常包含多个子系统，这些子系统协同工作以支持企业的不同业务功能。
+
+根据ERP系统的定义，OMS（Order Management System）和SCM（Supply Chain Management）通常被认为是ERP系统的一部分，因为它们涉及到供应链、订单处理和库存管理等核心业务功能。
+
+但根据特定情况，企业可能会选择将这些功能独立部署或与ERP系统集成，以满足其业务需求。因此，是否将它们视为ERP系统的一部分可能会因组织和实际实施而异。
+
+综上：
+
+A公司需求是进销存+财务+生产等功能，与ERP系统集成。
+
+> https://github.com/jishenghua/jshERP
+
+B公司需求是订单处理、交付和订单跟踪等功能，独立部署。
+
+> https://github.com/FJ-OMS/oms-erp
+
+C公司需求是物流、供应商关系、库存、采购和供应链流程（计划、采购、生产制造、交付、退货/回收）等包括但不限于这些功能，独立部署。
+
+> https://github.com/doublechaintech/scm-biz-suite/tree/master
+
+供应链中台系统基础版，集成零售管理, 电子商务, 供应链管理, 财务管理, 车队管理, 仓库管理, 人员管理, 产品管理, 订单管理, 会员管理, 连锁店管理, 加盟管理。
