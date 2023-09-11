@@ -8,7 +8,7 @@
 
 - 消息：消息系统所传输信息的物理载体，是生产和消费数据的最小单位，每条消息必须属于某一个主题。
 
-- 主题（topic）：topic表示一类消息的集合，每隔主题包含若干条消息，每条消息只能属于一个主题，topic是RocketMQ进行消息订阅的基本单位。（Topic可以理解为一级分类）
+- 主题（topic）：topic表示一类消息的集合，每个主题包含若干条消息，每条消息只能属于一个主题，topic是RocketMQ进行消息订阅的基本单位。（Topic可以理解为一级分类）
 
   - 一个生产者可以同时发送多个Topic的消息，而一个消费者只对某个特定的Topic感兴趣，即只可以订阅和消费一个Topic的消息。
   
@@ -410,17 +410,204 @@ indexFile文件是何时创建的？其创建的条件（时机）有两个：
 
 该获取方式是典型的**发布-订阅**模式，即Consumer向其关联的Queue注册了监听器，一旦发现有新的消息到来就会触发回调的执行，回调方法是Consumer去Queue中拉取消息。而这些都是基于Consumer与Broker间的长连接的。长连接的维护是需要消耗系统资源的。
 
+pull：需要应用去实现对关联Queue的遍历，实时性差；但便于应用控制消息的拉取。
+
+push：封装了对关联Queue的遍历，实时性强，但会占用较多的系统资源。
+
 #### 消费模式
 
-#### Rebalance机制
+- 广播消费
+
+广播消费模式下，相同Consumer Group的每个Consumer实例都接收同一个Topic的全量消息。即每条消息都会被发送到Consumer Group中的每个Consumer。
+
+- 集群消费
+
+集群消费模式下，相同Consumer Group的每个Consumer实例平均分摊同一个Topic的消息。即每条消息只会被发送到Consumer Group中的某个Consumer。
+
+##### 消息进度
+
+- 广播模式：消费进度保存在consumer端。因为广播模式下consumer group中每个consumer都会消费所有消息，但它们的消费进度是不同。所以consumer各自保存各自的消费进度。
+
+- 集群模式：消费进度保存在broker中。consumer group中的所有consumer共同消费同一个Topic中的消息，同一条消息只会被消费一次。消费进度会参与到了消费的负载均衡中，故消费进度是需要共享的。下图是broker中存放的各个Topic的各个Queue的消费进度。
+
+#### Rebalance机制-(分区再平衡)
+
+> 可以理解为Kafka中分区的再分配
+
+Rebalance机制的前提是：集群消费。
+
+Rebalance即再均衡，指的是，将⼀个Topic下的多个Queue在同⼀个Consumer Group中的多个Consumer间进行重新分配的过程。
+
+Rebalance机制的本意是为了提升消息的并行消费能力。例如，⼀个Topic下5个队列，在只有1个消费者的情况下，这个消费者将负责消费这5个队列的消息。如果此时我们增加⼀个消费者，那么就可以给其中⼀个消费者分配2个队列，给另⼀个分配3个队列，从而提升消息的并行消费能力。
+
+##### Rebalance限制
+
+由于**⼀个队列最多分配给⼀个消费者**，因此当某个消费者组下的消费者实例数量大于队列的数量时，多余的消费者实例将分配不到任何队列。
+
+##### Rebalance问题
+
+Rebalance的在提升消费能力的同时，也带来一些问题：
+
+- 消费暂停：在只有一个Consumer时，其负责消费所有队列；但是在新增了一个Consumer后会触发Rebalance的发生。此时原Consumer就需要暂停部分队列的消费，等到这些队列分配给新的Consumer后，这些暂停消费的队列才能继续被消费。
+
+- 消费重复：Consumer 在消费新分配给自己的队列时，必须接着之前Consumer 提交的消费进度的offset继续消费。（但是在提交前进行了Rebalance，已经消费的消息又要在消费一次）然而默认情况下，offset是异步提交的，这个异步性导致提交到Broker的offset与Consumer实际消费的消息并不一致。这个不一致的差值就是可能会重复消费的消息。
+
+- 消费突刺：由于Rebalance可能导致重复消费，如果需要重复消费的消息过多，或者因为Rebalance暂停时间过长从而导致积压了部分消息。那么有可能会导致在Rebalance结束之后瞬间需要消费很多消息。
+
+##### Rebalance产生的原因
+
+导致Rebalance产生的原因，无非就两个：**消费者所订阅Topic的Queue数量发生变化**，或**消费者组中消费者的数量发生变化**。
+
+- Queue数量发生变化的场景：Broker扩容或缩容、Broker升级运维、Broker与NameServer间的网络异常、Queue扩容或缩容。
+
+- 消费者数量发生变化的场景：Consumer Group扩容或缩容、Consumer升级运维、Consumer与NameServer间网络异常。
+
+##### Rebalance过程
+
+在Broker中维护着多个Map集合，这些集合中动态存放着当前Topic中Queue的信息、Consumer Group中Consumer实例的信息。一旦发现**消费者所订阅的Queue数量发生变化**，或**消费者组中消费者的数量发生变化**，立即向Consumer Group中的每个实例发出Rebalance通知。
+
+> TopicConfigManager：key是topic名称，value是TopicConfig，TopicConfig中维护着该Topic中所有Queue的数据。
+>
+> ConsumerManager：key是Consumer Group Id，value是ConsumerGroupInfo。ConsumerGroupInfo中维护着该Group中所有Consumer实例数据。
+>
+> ConsumerOffsetManager：：key为Topic与订阅该Topic的Group的组合,即topic@group。value是一个内层Map。内层Map的key为QueueId，内层Map的value为该Queue的消费进度offset。
+
+Consumer实例在接收到通知后会采用Queue分配算法自己获取到相应的Queue，即由Consumer实例自主进行Rebalance。
+
+##### 与Kafka对比
+
+> 可以参考：https://github.com/Doing-code/guide/blob/main/JavaGuide/Kafka.md#分区的分配以及再平衡
+
+在Kafka中，一旦发现出现了Rebalance条件，Broker会调用Group Coordinator来完成Rebalance。Coordinator是Broker中的一个进程。Coordinator会在Consumer Group中选出一个Group Leader。由这个Leader根据自己所在组情况完成Partition分区的再分配。这个再分配结果会上报给Coordinator，并由Coordinator同步给Group中的所有Consumer实例。
+
+Kafka中的Rebalance是由Consumer Leader完成的。而RocketMQ中的Rebalance是由**每个Consumer自身完成的**，Group中不存在Leader。
 
 #### Queue分配策略
 
+> 分区（Queue）: 消费者（Consumer）= 1:1；消费者（Consumer）: 分区（Queue）= 1:n
+
+**一个Topic中的Queue只能由Consumer Group中的一个Consumer进行消费，而一个Consumer可以同时消费多个Queue中的消息**。那么Queue与Consumer间的配对关系是如何确定的，即Queue要分配给哪个Consumer进行消费，这是存在算法策略的。
+
+常见的有四种策略。这些策略是通过在创建Consumer时的构造器传进去的。
+
+##### 平均分配策略
+
+![](https://github.com/Doing-code/guide/blob/main/image/rocketmq_平均分配策略.png)
+
+该算法是要根据**avg = QueueCount / ConsumerCount** 的计算结果进行分配的。如果能够整除，则按顺序将avg个Queue逐个分配Consumer；如果不能整除，则将多余出的Queue按照Consumer顺序逐个分配。
+
+##### 环形平均策略
+
+环形平均算法是指，根据消费者的顺序，依次在由queue队列组成的环形图中逐个分配。
+
+![](https://github.com/Doing-code/guide/blob/main/image/rocketmq_环形平均策略.png)
+
+##### 一致性hash策略
+
+![](https://github.com/Doing-code/guide/blob/main/image/rocketma_一致性hash策略.png)
+
+该算法会将consumer的hash值作为Node节点存放到hash环上，然后将queue的hash值也放到hash环上，通过顺时针方向，距离queue最近的那个consumer就是该queue要分配的consumer。（会导致分配不均）
+
+##### 同机房策略
+
+![](https://github.com/Doing-code/guide/blob/main/image/rocketmq_同机房策略.png)
+
+该算法会根据queue的部署机房位置和consumer的位置，过滤出当前consumer相同机房的queue。然后按照平均分配策略或环形平均策略对同机房queue进行进一步的分配。如果没有同机房queue，则按照平均分配策略或环形平均策略对所有queue进行分配。
+
+##### 对比
+
+一致性hash算法存在的问题：两种平均分配策略的分配效率较高，一致性hash策略的较低。因为一致性hash算法较复杂。另外，一致性hash策略分配的结果也很大可能上存在不平均的情况。
+
+一致性hash算法存在的意义：其可以有效减少由于消费者组扩容或缩容所带来的大量的Rebalance。
+
+一致性hash算法的应用场景：Consumer数量变化较频繁的场景。
+
+![](https://github.com/Doing-code/guide/blob/main/image/rocketmq_queue分配策略对比.png)
+
 #### 至少一次原则
+
+RocketMQ有一个原则：每条消息必须要被成功消费一次。
+
+那么什么是成功消费呢？Consumer在消费完消息后会向其消费进度记录器提交其消费消息的offset，offset被成功记录到记录器中，那么这条消费就被成功消费了。
+
+什么是消费进度记录器？对于广播消费模式来说，Consumer本身就是消费进度记录器；对于集群消费模式来说，Broker是消费进度记录器。
 
 ### 订阅关系的一致性
 
+> RocketMP官网：https://rocketmq.apache.org/zh/docs/4.x/bestPractice/07subscribe
+
+订阅关系：一个消费者组订阅一个 Topic 的某一个 Tag，这种记录被称为订阅关系。
+
+订阅关系一致：**同一个消费者组下所有消费者实例所订阅的Topic、Tag必须完全一致**。如果订阅关系（消费者组名-Topic-Tag）不一致，会导致消费消息紊乱，甚至消息丢失。
+
+比如以下就是一个订阅关系不一致的案例，同消费组，但是两个消费者订阅的主题不一样。（虽然这样的操作是被允许的，但是业务上应该不允许吧）
+
+```text
+Group1      A       B
+          TopicA   TopicB
+          Tag2     Tag3
+```
+
 ### offset管理
+
+> 这里的offset指的是Consumer的消费进度offset。
+>
+> Kafka的实现是存入Zookeeper：__consumer_offsets 主题里面采用 key 和 value 的方式存储数据。key 是 group.id+topic+分区号，value 就是当前 offset 的值。
+
+消费进度offset是用来记录每个Queue的不同消费组的消费进度的。根据消费进度记录器的不同，可以分为两种模式：本地模式和远程模式。
+
+#### offset本地管理模式
+
+当消费模式为**广播消费**时，offset使用本地模式存储。因为每条消息会被所有的消费者消费，每个消费者管理自己的消费进度，各个消费者之间不存在消费进度的交集。
+
+Consumer在广播消费模式下offset相关数据以json的形式持久化到Consumer本地磁盘文件中，默认文件路径为当前用户主目录下的`.rocketmq_offsets/${clientId}/${group}/Offsets.json`。其中`${clientId}`为当前消费者id，默认为`ip@DEFAULT`；`${group}`为消费者组名称。
+
+#### offset远程管理模式
+
+当消费模式为集群消费时，offset使用远程模式管理。所有Cosnumer实例对消息采用的是均衡消费，所有Consumer共享Queue的消费进度。
+
+Consumer在集群消费模式下offset相关数据以json的形式持久化到Broker磁盘文件中，文件路径为当前用户主目录下的`store/config/consumerOffset.json`。
+
+Broker启动时会加载这个文件，并写入到一个双层Map（ConsumerOffsetManager）。外层map的key为topic@group，value为内层map。内层map的key为queueId，value为offset。当发生Rebalance时，新的Consumer会从该Map中获取到相应的数据来继续消费。
+
+集群模式下offset采用远程管理模式，主要是为了保证Rebalance机制。
+
+#### offset用途
+
+消费者是如何从最开始持续消费消息的？消费者要消费的第一条消息的起始位置是用户自己通过`consumer.setConsumeFromWhere()`方法指定的。
+
+在Consumer启动后，其要消费的第一条消息的起始位置常用的有三种，这三种位置可以通过枚举类型常量设置。这个枚举类型为ConsumeFromWhere。
+
+```java
+public enum ConsumeFromWhere {
+    CONSUME_FROM_LAST_OFFSET,
+    CONSUME_FROM_FIRST_OFFSET,
+    CONSUME_FROM_TIMESTAMP;
+
+    private ConsumeFromWhere() {
+    }
+}
+```
+
+- CONSUME_FROM_LAST_OFFSET：从queue的当前最后一条消息开始消费。（从最新的下一条数据开始读）
+
+- CONSUME_FROM_FIRST_OFFSET：从queue的第一条消息开始消费。（从偏移量0处开始读）
+
+- CONSUME_FROM_TIMESTAMP：从指定的具体时间戳位置的消息开始消费。这个具体时间戳是通过另外一个语句指定的。`consumer.setConsumeTimestamp("20210701080000")，格式：yyyyMMddHHmmss` 
+
+当消费完一批消息后，Consumer会提交其消费进度offset给Broker，Broker在收到消费进度后会将其更新到那个双层Map（ConsumerOffsetManager）及consumerOffset.json文件中，然后向该Consumer进行ACK，而ACK内容中包含三项数据：当前消费队列的最小offset（minOffset）、最大offset（maxOffset）、及下次消费的起始offset（nextBeginOffset）。
+
+#### 重试队列
+
+当rocketMQ对消息的消费出现异常时，会将发生异常的消息的offset提交到Broker中的重试队列。系统在发生消息消费异常时会为当前的topic@group创建一个重试队列，该队列以`%RETRY%`开头，到达重试时间后进行消费重试。
+
+#### offset位移
+
+集群消费模式下，Consumer消费完消息后会向Broker提交消费进度offset，其提交方式分为两种：
+
+- 同步提交：消费者在消费完一批消息后会向broker提交这些消息的offset，然后等待broker的成功响应。若在等待超时之前收到了成功响应，则继续读取下一批消息进行消费（从ACK中获取nextBeginOffset）。若没有收到响应，则会重新提交，直到获取到响应。而在这个等待过程中，消费者是阻塞的。其严重影响了消费者的吞吐量。
+
+- 异步提交：消费者在消费完一批消息后向broker提交offset，但无需等待Broker的成功响应，可以继续读取并消费下一批消息。这种方式增加了消费者的吞吐量。但需要注意，broker在收到提交的offset后，还是会向消费者进行响应的。可能还没有收到ACK，此时Consumer会从Broker中直接获取nextBeginOffset。
 
 ### 消费幂等
 
