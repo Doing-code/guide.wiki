@@ -75,3 +75,9 @@ C公司需求是物流、供应商关系、库存、采购和供应链流程（�
 > https://github.com/doublechaintech/scm-biz-suite/tree/master
 
 供应链中台系统基础版，集成零售管理, 电子商务, 供应链管理, 财务管理, 车队管理, 仓库管理, 人员管理, 产品管理, 订单管理, 会员管理, 连锁店管理, 加盟管理。
+
+CRM：https://github.com/72wukong/72crm-11.0-Spring
+
+量化交易平台：https://gitee.com/dromara/northstar
+
+OA：https://gitee.com/cysoft_1/oa  /  https://gitee.com/bestfeng/yimioa
