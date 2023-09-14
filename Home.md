@@ -81,3 +81,19 @@ CRM：https://github.com/72wukong/72crm-11.0-Spring
 量化交易平台：https://gitee.com/dromara/northstar
 
 OA：https://gitee.com/cysoft_1/oa  /  https://gitee.com/bestfeng/yimioa
+
+
+
+### ---
+
+创建流程定义，添加执行器监听器（回调函数）
+
+1. 首先创建一个收付款的单据，此时未审核。
+
+2. 传入单据编号，及一些描述信息等，创建流程（表单）。（由管理员定义审核流程节点）
+
+3. 依次由流程定义的审批人审批。
+
+4. 如果审批正常结束（成功），ExecutionListener回调对象会调用notify方法，此时，可以在此方法中获取表单信息，对单据编号进行审批成功。
+
+5. 如果审批失败，则重新审批。
