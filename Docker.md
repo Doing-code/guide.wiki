@@ -254,7 +254,7 @@ docker run -d \
 
 一个完整的Java项目的镜像结构如图所示：
 
-![](https://b11et3un53m.feishu.cn/docx/Wq51d3o2koFiptxqby9cHTNznpd#T0IadnaE4oFAmcxfygZcIy8znGg)
+![image](https://github.com/Doing-code/guide/assets/53521537/c10040d5-c42d-485e-8dc8-ce5c6ff80884)
 
 对于已存在的镜像，不需要重复制作，可以直接拷贝这些layer。
 
