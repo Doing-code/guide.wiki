@@ -229,7 +229,7 @@ Nacos就将同一机房内的实例 划分为一个**集群**。
 
 user-service是服务，一个服务可以包含多个集群，如杭州、上海，每个集群下可以有多个实例，形成分级模型。如图：
 
-![](https://github.com/Doing-code/guide/blob/main/image/nacos_服务多级存储模型.png)
+![](https://github.com/Doing-code/guide/blob/main/image/springcloud_nacos_服务多级存储模型.png)
 
 服务调用尽可能选择本地集群的服务，跨集群调用延迟较高。当本地集群不可用时，再去访问其它集群。
 
